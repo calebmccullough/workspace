@@ -9,6 +9,7 @@ import { T, useMessages } from "gt-react";
 import { useEffect, useState } from "react";
 
 import ChatView from "./ChatView";
+import { WorkspaceThreadFrame } from "./workspace/WorkspaceThreadFrame";
 import { BackgroundThreadContext, HiddenThreadContext } from "./chat/backgroundThread";
 import { Button } from "./ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
@@ -264,9 +265,21 @@ export function ThreadRouteView({
       className="h-svh min-h-0 overflow-hidden overscroll-y-none md:h-dvh"
       inert={background}
     >
-      <BackgroundThreadContext value={background}>
-        <HiddenThreadContext value={background}>{view}</HiddenThreadContext>
-      </BackgroundThreadContext>
+      <WorkspaceThreadFrame
+        environmentId={serverThreadRef?.environmentId ?? draftSession?.environmentId ?? null}
+        projectId={
+          serverThreadShell?.projectId ??
+          draftSession?.projectId ??
+          unlistedThread?.projectId ??
+          null
+        }
+        threadId={serverThreadRef?.threadId ?? draftSession?.threadId ?? null}
+        committed={target.kind === "server"}
+      >
+        <BackgroundThreadContext value={background}>
+          <HiddenThreadContext value={background}>{view}</HiddenThreadContext>
+        </BackgroundThreadContext>
+      </WorkspaceThreadFrame>
       {background ? null : redirect}
     </SidebarInset>
   );

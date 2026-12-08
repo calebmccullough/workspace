@@ -69,6 +69,7 @@ export class ThreadWorkspaceService extends Context.Service<
      */
     readonly promote: (input: {
       readonly threadId: ThreadId;
+      readonly name?: string;
     }) => Effect.Effect<{ readonly projectId: ProjectId }, ThreadWorkspaceError>;
   }
 >()("t3/project/ThreadWorkspaceService") {}
@@ -140,7 +141,21 @@ const make = Effect.gen(function* () {
 
     return yield* Effect.uninterruptible(
       Effect.gen(function* () {
-        const projectId = yield* createProject(thread.title, folder);
+        const projectId = yield* createProject(input.name ?? thread.title, folder);
+        if (
+          input.name &&
+          alreadyPromoted &&
+          Option.isSome(project) &&
+          project.value.title !== input.name
+        ) {
+          yield* projects
+            .update({
+              projectId,
+              commandId: CommandId.make(`promotion-name:${yield* randomId}`),
+              title: input.name,
+            })
+            .pipe(Effect.mapError(fail("Could not rename the project.")));
+        }
         yield* scheduledTasks
           .moveThreadTasks({ threadIds: [...moveSet.keys()], projectId })
           .pipe(Effect.mapError(fail("Could not move the thread's scheduled tasks.")));

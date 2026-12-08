@@ -23,7 +23,7 @@ const testState = vi.hoisted(() => {
   let storedDraft: {
     readonly draftId: string;
     readonly environmentId: string;
-    readonly promotedTo: null;
+    readonly promotedTo: { readonly environmentId: string; readonly threadId: string } | null;
     readonly threadId: string;
   } | null = null;
   let openDraftRoute: { readonly kind: "draft"; readonly draftId: string } | null = null;
@@ -282,6 +282,7 @@ vi.mock("../uiStateStore", () => ({
 }));
 vi.mock("./useSettings", () => ({ getClientSettings: () => ({}) }));
 
+import { resolveWorkspaceMain } from "../components/workspace/workspaceMain";
 import { readPendingWorkspaceDefault } from "../lib/draftWorkspaceDefaults";
 import { resolveDefaultProjectRef, useNewThreadHandler } from "./useHandleNewThread";
 
@@ -328,7 +329,47 @@ describe.each([
   });
 });
 
+describe("Workspace Main selection", () => {
+  const parent = {
+    id: "first",
+    projectId: "p",
+    deletedAt: null,
+    archivedAt: null,
+    lineage: { relationshipToParent: null },
+  };
+  const side = { ...parent, id: "side", lineage: { relationshipToParent: "fork" } };
+  const canonical = { ...parent, id: "canonical" };
+  it("keeps the saved Main when it has aged out of the visible shell", () => {
+    expect(resolveWorkspaceMain("p", "canonical", [canonical], [parent, side])).toEqual(
+      "canonical",
+    );
+  });
+  it.each([
+    [{ ...canonical, deletedAt: 1 }],
+    [{ ...canonical, archivedAt: 1 }],
+    [{ ...canonical, projectId: "other" }],
+    [],
+  ])("recovers an unavailable Main from the oldest remaining root thread", (...members) => {
+    expect(resolveWorkspaceMain("p", "canonical", members, [side, parent])).toEqual("first");
+    expect(resolveWorkspaceMain("p", "canonical", members, [])).toBeNull();
+  });
+});
+
 describe("useNewThreadHandler", () => {
+  it("starts a new Quick Chat after its earlier scratch draft was sent", async () => {
+    testState.reset({
+      draftId: "draft-sent",
+      threadId: "thread-sent",
+      environmentId: "environment-ssh",
+      promotedTo: { environmentId: "environment-ssh", threadId: "thread-sent" },
+    });
+    const opened = await useNewThreadHandler()(
+      { environmentId: "environment-ssh", projectId: "project-remote" } as never,
+      { envMode: "local" },
+    );
+    expect(opened).toEqual({ draftId: "draft-delayed", threadId: "thread-delayed" });
+  });
+
   it("seeds the prompt into the empty draft that is already open", async () => {
     testState.reset(null);
     testState.openEmptyDraft("draft-open");

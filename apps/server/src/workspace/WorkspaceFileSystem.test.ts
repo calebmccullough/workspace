@@ -410,6 +410,46 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
   });
 
   describe("writeFile", () => {
+    it.effect("imports binary files exactly once and keeps existing contents on a collision", () =>
+      Effect.gen(function* () {
+        const service = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const cwd = yield* makeTempDir;
+        const relativePath = "sources/input.bin";
+        yield* service.writeFile({ cwd, relativePath, contents: "AP8B" }, { encoding: "base64" });
+        const duplicate = yield* service
+          .writeFile({ cwd, relativePath, contents: "replacement" }, { encoding: "utf8" })
+          .pipe(Effect.flip);
+        expect(duplicate).toBeInstanceOf(WorkspaceFileSystem.WorkspaceFileSystemOperationError);
+        expect(Array.from(yield* fs.readFile(path.join(cwd, relativePath)))).toEqual([0, 255, 1]);
+        expect(yield* fs.readDirectory(path.join(cwd, "sources"))).toEqual(["input.bin"]);
+      }),
+    );
+
+    it.effect("moves files between project folders and keeps both originals on a collision", () =>
+      Effect.gen(function* () {
+        const service = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const cwd = yield* makeTempDir;
+        yield* writeTextFile(cwd, "sources/brief.md", "one");
+        const moved = yield* service.moveFile({
+          cwd,
+          relativePath: "sources/brief.md",
+          destination: "docs",
+        });
+        expect(moved.relativePath).toBe("docs/brief.md");
+        expect(yield* fs.exists(path.join(cwd, "sources/brief.md"))).toBe(false);
+        yield* writeTextFile(cwd, "artifacts/brief.md", "two");
+        yield* service
+          .moveFile({ cwd, relativePath: "docs/brief.md", destination: "artifacts" })
+          .pipe(Effect.flip);
+        expect(yield* fs.readFileString(path.join(cwd, moved.relativePath))).toBe("one");
+        expect(yield* fs.readFileString(path.join(cwd, "artifacts/brief.md"))).toBe("two");
+      }),
+    );
+
     it.effect("rejects writes outside a known workspace", () =>
       Effect.gen(function* () {
         const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;

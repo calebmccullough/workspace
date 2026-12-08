@@ -561,6 +561,24 @@ export const ProjectWriteFileInput = Schema.Struct({
 });
 export type ProjectWriteFileInput = typeof ProjectWriteFileInput.Type;
 
+export const ProjectMoveFileInput = Schema.Struct({
+  cwd: TrimmedNonEmptyString,
+  relativePath: Schema.NonEmptyString.check(Schema.isMaxLength(PROJECT_FILE_PATH_MAX_LENGTH)),
+  destination: Schema.Literals(["docs", "sources", "artifacts"]),
+});
+export type ProjectMoveFileInput = typeof ProjectMoveFileInput.Type;
+
+export const PROJECT_FILE_IMPORT_MAX_BYTES = 16 * 1024 * 1024;
+export const ProjectCreateFileInput = Schema.Struct({
+  cwd: TrimmedNonEmptyString,
+  relativePath: Schema.NonEmptyString.check(Schema.isMaxLength(PROJECT_FILE_PATH_MAX_LENGTH)),
+  contents: Schema.String.check(
+    Schema.isMaxLength(4 * Math.ceil(PROJECT_FILE_IMPORT_MAX_BYTES / 3)),
+  ),
+  encoding: Schema.optionalKey(Schema.Literal("base64")),
+});
+export type ProjectCreateFileInput = typeof ProjectCreateFileInput.Type;
+
 export const ProjectWriteFileResult = Schema.Struct({
   relativePath: Schema.NonEmptyString,
 });
@@ -586,6 +604,7 @@ export type ProjectCreateNewResult = typeof ProjectCreateNewResult.Type;
 
 export const ProjectCreateFromThreadInput = Schema.Struct({
   threadId: ThreadId,
+  name: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(200))),
 });
 export type ProjectCreateFromThreadInput = typeof ProjectCreateFromThreadInput.Type;
 

@@ -11401,11 +11401,11 @@ it.layer(layerScratchPromotionTest)("turning a No project thread into a project"
         threadId: siblingId,
       });
 
-      const { projectId } = yield* promotion.promote({ threadId });
+      const { projectId } = yield* promotion.promote({ threadId, name: "County turnout" });
 
       const project = yield* projects.getById(projectId);
       assert.equal(Option.getOrUndefined(project)?.workspaceRoot, folder);
-      assert.equal(Option.getOrUndefined(project)?.title, "moves main");
+      assert.equal(Option.getOrUndefined(project)?.title, "County turnout");
       for (const id of [threadId, siblingId]) {
         const shell = yield* shellOf(id);
         assert.equal(shell?.projectId, projectId);

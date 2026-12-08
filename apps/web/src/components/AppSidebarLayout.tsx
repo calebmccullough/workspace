@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { useGT } from "gt-react";
+import { T, useGT } from "gt-react";
 import * as Schema from "effect/Schema";
 import {
   useEffect,
@@ -42,6 +42,9 @@ import {
 import { BackgroundThreadAnnouncer } from "./BackgroundThreadAnnouncer";
 import { HistorySwipeNavigation } from "./HistorySwipeNavigation";
 import ThreadSidebar from "./Sidebar";
+import { WorkspaceSidebar } from "./workspace/WorkspaceSidebar";
+import { WorkspaceDialogHost } from "./workspace/WorkspaceDialog";
+import { Button } from "./ui/button";
 import { SidebarBrandWidthProbe } from "./sidebar/SidebarChrome";
 import { isAppModalPage } from "./sidebar/mainAppLocation";
 import type { SidebarRouteReveal } from "./sidebar/routeReveal";
@@ -427,6 +430,7 @@ export function AppSidebarLayout({
   showSidebar?: boolean;
 }) {
   const gt = useGT();
+  const [nativeThreads, setNativeThreads] = useState(false);
   const sidebarArea = workspaceAreaProps("sidebar", 0, gt`Threads`);
   const [sidebarRouteReveal] = useState<SidebarRouteReveal>(() => ({
     observedKey: null,
@@ -503,12 +507,24 @@ export function AppSidebarLayout({
               }}
               style={windowControlsInsetStyle}
             >
-              <ThreadSidebar routeReveal={sidebarRouteReveal} />
+              {nativeThreads ? (
+                <>
+                  <div className="flex justify-end pt-9 px-3">
+                    <Button size="sm" variant="outline" onClick={() => setNativeThreads(false)}>
+                      <T>Back to workspaces</T>
+                    </Button>
+                  </div>
+                  <ThreadSidebar routeReveal={sidebarRouteReveal} />
+                </>
+              ) : (
+                <WorkspaceSidebar showThreads={() => setNativeThreads(true)} />
+              )}
               <SidebarRail onDoubleClick={resetSidebarWidth} />
             </Sidebar>
           </>
         ) : null}
         {children}
+        <WorkspaceDialogHost />
         <BackgroundThreadAnnouncer />
         <SidebarControl showSidebar={showSidebar} />
         {isElectron ? <HistorySwipeNavigation /> : null}

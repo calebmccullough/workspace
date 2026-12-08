@@ -8,9 +8,11 @@ import type {
   FilesystemGetMetadataResult,
   ProjectReadFileInput,
   ProjectReadFileResult,
+  ProjectMoveFileInput,
   ProjectWriteFileInput,
   ProjectWriteFileResult,
 } from "@t3tools/contracts";
+import { PROJECT_FILE_IMPORT_MAX_BYTES } from "@t3tools/contracts";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { isNetworkPath } from "@t3tools/shared/path";
@@ -133,9 +135,18 @@ export class WorkspaceFileSystem extends Context.Service<
       ProjectReadFileResult,
       WorkspaceFileSystemError | WorkspacePaths.WorkspacePathOutsideRootError
     >;
+    readonly moveFile: (
+      input: ProjectMoveFileInput,
+    ) => Effect.Effect<
+      ProjectWriteFileResult,
+      | WorkspaceFileSystemError
+      | WorkspacePaths.WorkspacePathOutsideRootError
+      | KnownWorkspaces.UnknownWorkspaceError
+    >;
     /** Writes inside a known workspace only. */
     readonly writeFile: (
       input: ProjectWriteFileInput,
+      create?: { readonly encoding: "utf8" | "base64" },
     ) => Effect.Effect<
       ProjectWriteFileResult,
       | WorkspaceFileSystemError
@@ -523,7 +534,7 @@ export const make = Effect.gen(function* () {
 
   // Resolve existing ancestors and reject dangling links so creation cannot follow symlinks outside root.
   const resolveWriteTarget = Effect.fn("WorkspaceFileSystem.resolveWriteTarget")(function* (
-    input: ProjectWriteFileInput,
+    input: Pick<ProjectWriteFileInput, "cwd" | "relativePath">,
   ) {
     const target = yield* workspacePaths.resolveRelativePathWithinRoot({
       workspaceRoot: input.cwd,
@@ -605,7 +616,7 @@ export const make = Effect.gen(function* () {
 
   const writeFile: WorkspaceFileSystem["Service"]["writeFile"] = Effect.fn(
     "WorkspaceFileSystem.writeFile",
-  )(function* (input) {
+  )(function* (input, create) {
     yield* knownWorkspaces.assertContains(input.cwd);
     const target = yield* resolveWriteTarget(input);
     const realTargetPath = target.realTargetPath;
@@ -614,6 +625,7 @@ export const make = Effect.gen(function* () {
       .pipe(Effect.orElseSucceed(() => false));
     // readFile decodes the BOM away, so an editor save would otherwise drop it from the file.
     const keepsBom =
+      !create &&
       replacesFile &&
       !input.contents.startsWith(UTF8_BOM) &&
       (yield* Effect.promise(() => startsWithUtf8Bom(realTargetPath)));
@@ -634,14 +646,33 @@ export const make = Effect.gen(function* () {
     );
     yield* Effect.tryPromise({
       // A symlink swapped in after the check is not followed. Windows lacks O_NOFOLLOW.
-      try: () =>
-        NodeFSP.writeFile(realTargetPath, contents, {
+      try: async () => {
+        if (create) {
+          const bytes = Buffer.from(contents, create.encoding);
+          if (bytes.length > PROJECT_FILE_IMPORT_MAX_BYTES) throw new Error("File exceeds 16 MiB.");
+          if (create.encoding === "base64" && bytes.toString("base64") !== contents)
+            throw new Error("Invalid file encoding.");
+          // Publish only complete files. link() atomically refuses a competing or existing name.
+          const temp = await NodeFSP.mkdtemp(
+            path.join(path.dirname(realTargetPath), ".workspace-import-"),
+          );
+          const staged = path.join(temp, "file");
+          try {
+            await NodeFSP.writeFile(staged, bytes, { flag: "wx", mode: 0o600 });
+            await NodeFSP.link(staged, realTargetPath);
+          } finally {
+            await NodeFSP.rm(temp, { recursive: true, force: true });
+          }
+          return;
+        }
+        return NodeFSP.writeFile(realTargetPath, contents, {
           flag:
             NodeFS.constants.O_WRONLY |
             NodeFS.constants.O_CREAT |
             NodeFS.constants.O_TRUNC |
             (NodeFS.constants.O_NOFOLLOW ?? 0),
-        }),
+        });
+      },
       catch: (cause) =>
         new WorkspaceFileSystemOperationError({
           workspaceRoot: input.cwd,
@@ -661,7 +692,62 @@ export const make = Effect.gen(function* () {
     return { relativePath: target.relativePath };
   });
 
-  return WorkspaceFileSystem.of({ getMetadata, readFile, writeFile });
+  const moveFile: WorkspaceFileSystem["Service"]["moveFile"] = Effect.fn(
+    "WorkspaceFileSystem.moveFile",
+  )(function* (input) {
+    yield* knownWorkspaces.assertContains(input.cwd);
+    const source = yield* resolveWriteTarget(input);
+    const filename = path.basename(source.relativePath);
+    const relativePath = input.destination + "/" + filename;
+    const destination = yield* resolveWriteTarget({ cwd: input.cwd, relativePath });
+    yield* Effect.tryPromise({
+      try: async () => {
+        const segments = source.relativePath.split(/[\\/]/);
+        if (
+          segments.length < 2 ||
+          !["docs", "sources", "artifacts"].includes(segments[0] ?? "") ||
+          segments.some((segment) => segment.startsWith(".")) ||
+          segments[0] === input.destination
+        )
+          throw new Error("Select a different project folder.");
+        const root = await NodeFSP.realpath(input.cwd);
+        // Moving a symlink's target would leave the link broken and could move an unrelated file.
+        if (
+          path.resolve(root, source.relativePath) !== source.realTargetPath ||
+          path.resolve(root, relativePath) !== destination.realTargetPath
+        )
+          throw new Error("Linked files and folders cannot be moved.");
+        const info = await NodeFSP.lstat(source.realTargetPath);
+        if (!info.isFile()) throw new Error("Select a regular file.");
+        await NodeFSP.mkdir(path.dirname(destination.realTargetPath), { recursive: true });
+        await NodeFSP.link(source.realTargetPath, destination.realTargetPath);
+        try {
+          const current = await NodeFSP.lstat(source.realTargetPath);
+          if (current.dev !== info.dev || current.ino !== info.ino)
+            throw new Error("The file changed during the move.");
+          await NodeFSP.unlink(source.realTargetPath);
+        } catch (error) {
+          const linked = await NodeFSP.lstat(destination.realTargetPath).catch(() => null);
+          if (linked && linked.dev === info.dev && linked.ino === info.ino)
+            await NodeFSP.unlink(destination.realTargetPath);
+          throw error;
+        }
+      },
+      catch: (cause) =>
+        new WorkspaceFileSystemOperationError({
+          workspaceRoot: input.cwd,
+          relativePath: input.relativePath,
+          resolvedPath: source.realTargetPath,
+          operationPath: destination.realTargetPath,
+          operation: "write-file",
+          cause,
+        }),
+    });
+    yield* workspaceEntries.refresh(input.cwd);
+    return { relativePath };
+  });
+
+  return WorkspaceFileSystem.of({ getMetadata, readFile, writeFile, moveFile });
 });
 
 export const layer = Layer.effect(WorkspaceFileSystem, make);

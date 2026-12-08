@@ -29,9 +29,49 @@ import {
 } from "./serverSettings.ts";
 
 const decodeServerSettings = Schema.decodeUnknownSync(ServerSettings);
+const encodeServerSettings = Schema.encodeSync(ServerSettings);
 const decodeServerSettingsPatch = Schema.decodeUnknownSync(ServerSettingsPatch);
 
 const FOLDED_SERVER_SETTINGS = { ...DEFAULT_SERVER_SETTINGS, projectSettingsFolded: true };
+
+describe("workspace organization", () => {
+  it("keeps other areas, project memberships and Main chats across independent writes and reload", () => {
+    const area = "34a6f265-b6f2-4bb5-b094-ffbd0e1c8b36";
+    const first = applyServerSettingsPatch(
+      DEFAULT_SERVER_SETTINGS,
+      decodeServerSettingsPatch({
+        workspaceAreas: { personal: { name: "My workspace", journalism: false } },
+        workspaceProjectAreas: { a: "personal" },
+        workspaceMainThreads: { a: "main-a" },
+      }),
+    );
+    const second = applyServerSettingsPatch(
+      first,
+      decodeServerSettingsPatch({
+        workspaceAreas: { [area]: { name: "Reporting", journalism: true } },
+        workspaceProjectAreas: { b: area },
+        workspaceMainThreads: { b: "main-b" },
+      }),
+    );
+    const moved = decodeServerSettings(
+      encodeServerSettings(
+        applyServerSettingsPatch(
+          second,
+          decodeServerSettingsPatch({
+            workspaceProjectAreas: { a: area },
+            workspaceMainThreads: { b: null },
+          }),
+        ),
+      ),
+    );
+    expect(moved.workspaceAreas).toEqual({
+      personal: { name: "My workspace", journalism: false },
+      [area]: { name: "Reporting", journalism: true },
+    });
+    expect(moved.workspaceProjectAreas).toEqual({ a: area, b: area });
+    expect(moved.workspaceMainThreads).toEqual({ a: "main-a", b: null });
+  });
+});
 
 describe("fallbackTextGenerationModelSelection", () => {
   it("uses Big Pickle when only OpenCode is enabled", () => {

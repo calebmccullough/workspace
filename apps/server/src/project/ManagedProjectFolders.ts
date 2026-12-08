@@ -458,7 +458,9 @@ const make = Effect.gen(function* () {
       timeoutMs: 10_000,
     });
     yield* fileSystem.writeFileString(path.join(cwd, "README.md"), namedProjectReadme(name));
-    yield* fileSystem.makeDirectory(path.join(cwd, "assets"));
+    for (const directory of ["docs", "sources", "artifacts", "inbox", "assets"]) {
+      yield* fileSystem.makeDirectory(path.join(cwd, directory));
+    }
     yield* fileSystem.writeFileString(
       path.join(cwd, "assets", "icon.svg"),
       namedProjectIconSvg(name),

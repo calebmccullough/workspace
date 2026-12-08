@@ -1,0 +1,73 @@
+.review {
+  width: 100%;
+  max-width: 47rem;
+  margin: 0.65rem auto;
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  font-size: 0.82rem;
+}
+.review .heading {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 550;
+  color: var(--muted-foreground);
+  padding: 0.4rem 0;
+}
+.review .body {
+  border-top: 1px solid var(--border);
+  padding: 0.5rem 0;
+  max-height: 48vh;
+  overflow: auto;
+}
+.review fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.4rem 0;
+  border: 0;
+  padding: 0;
+}
+.review button:not(.heading),
+.review select,
+.review input:not([hidden]) {
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  background: var(--background);
+  color: inherit;
+  padding: 0.25rem 0.55rem;
+}
+.review button:disabled {
+  opacity: 0.5;
+}
+.review li {
+  padding: 0.7rem 0;
+  border-top: 1px solid var(--border);
+  list-style: none;
+}
+.review p,
+.review details {
+  margin: 0.4rem 0;
+}
+.review blockquote {
+  margin: 0.4rem 0;
+  padding: 0.2rem 0.6rem;
+  border-left: 2px solid var(--border);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 12rem;
+  overflow: auto;
+}
+.review .meta {
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+.review summary,
+.review button:not(:disabled) {
+  cursor: pointer;
+}
+.review a {
+  text-decoration: underline;
+}

@@ -47,6 +47,9 @@ import {
 import { Tooltip, TooltipPopup, TooltipScrollDismissArea, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { InlineButton } from "../ui/button";
+import { openWorkspaceDialog } from "../workspace/WorkspaceDialog";
+import { workspaceAreas } from "../workspace/workspaceOrganization";
+import { Select, SelectTrigger, SelectPopup, SelectItem } from "../ui/select";
 import { DraftProjectName } from "./DraftProjectName";
 import { DraftHeroProjectHeading } from "./DraftHeroProjectHeading";
 import { TriageDraftHero } from "./TriageDraftHero";
@@ -366,6 +369,51 @@ export function DraftHeroHeadline({
     );
   }
 
+  if (isScratchDraft && activeProjectRef && draftId) {
+    const settings = environments.find(
+      (entry) => entry.environmentId === activeProjectRef.environmentId,
+    )?.serverConfig?.settings;
+    return (
+      <div className="flex flex-col items-start gap-2">
+        <Select
+          value="quick"
+          onValueChange={(area) => {
+            if (area && area !== "quick")
+              openWorkspaceDialog({
+                kind: "newProject",
+                environmentId: activeProjectRef.environmentId,
+                area,
+                draftId,
+              });
+          }}
+        >
+          <SelectTrigger
+            size="compact"
+            variant="ghost"
+            data-draft-project-trigger
+            aria-label={gt`Choose workspace for this chat`}
+          >
+            <T>Quick Chat</T>
+          </SelectTrigger>
+          <SelectPopup>
+            <SelectItem value="quick">
+              <T>Quick Chat</T>
+            </SelectItem>
+            {Object.entries(workspaceAreas(settings)).map(([key, workspace]) => (
+              <SelectItem
+                key={key}
+                value={key}
+              >{gt`New project in ${{ workspace: workspace.name }}`}</SelectItem>
+            ))}
+          </SelectPopup>
+        </Select>
+        <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl">
+          <T>What are you working on?</T>
+        </h1>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col items-center">
       {hasResolvedProject && !isScratchDraft ? (
@@ -375,7 +423,7 @@ export function DraftHeroHeadline({
       ) : (
         <h1 className="w-full text-center font-normal text-2xl text-foreground tracking-tight sm:text-3xl">
           {isScratchDraft ? (
-            <T>What should we work on?</T>
+            <T>What are you working on?</T>
           ) : canChooseProject ? (
             <T>
               <Var>{projectSelector}</Var> to start

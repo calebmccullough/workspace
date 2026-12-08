@@ -1443,7 +1443,19 @@ export const CloudSpeechCredentials = Schema.Struct({
   elevenlabs: CloudSpeechCredential,
 });
 
+const WorkspaceArea = Schema.Struct({
+  name: TrimmedNonEmptyString.check(Schema.isMaxLength(120)),
+  journalism: Schema.Boolean,
+});
+const WorkspaceAreaId = Schema.String.check(Schema.isPattern(/^(personal|[0-9a-f-]{36})$/));
+const WorkspaceAreas = Schema.Record(WorkspaceAreaId, WorkspaceArea);
+const WorkspaceProjectAreas = Schema.Record(ProjectId, WorkspaceAreaId);
+const WorkspaceMainThreads = Schema.Record(ProjectId, Schema.NullOr(ThreadId));
+
 export const ServerSettings = Schema.Struct({
+  workspaceAreas: WorkspaceAreas.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+  workspaceProjectAreas: WorkspaceProjectAreas.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+  workspaceMainThreads: WorkspaceMainThreads.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   providerModelPreferences: Schema.NullOr(ProviderModelPreferences).pipe(
@@ -2153,6 +2165,9 @@ const ModelSelectionPatch = Schema.Struct({
 });
 
 export const ServerSettingsPatch = Schema.Struct({
+  workspaceAreas: Schema.optionalKey(WorkspaceAreas),
+  workspaceProjectAreas: Schema.optionalKey(WorkspaceProjectAreas),
+  workspaceMainThreads: Schema.optionalKey(WorkspaceMainThreads),
   setModelFavorites: Schema.optionalKey(
     Schema.Array(Schema.Struct({ ...ModelFavorite.fields, favorite: Schema.Boolean })),
   ),

@@ -1,0 +1,118 @@
+import { msg } from "gt-react";
+import { m } from "~/i18n/messages";
+import {
+  scopedProjectKey,
+  scopeProjectRef,
+  scopeThreadRef,
+} from "@t3tools/client-runtime/environment";
+import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import type {
+  EnvironmentProject,
+  EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/shell";
+import type { EnvironmentId, ServerSettings, ServerSettingsPatch } from "@t3tools/contracts";
+import { resolveWorkspaceMain } from "./workspaceMain";
+import { useNavigate } from "@tanstack/react-router";
+import { create } from "zustand";
+
+import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { environmentThreadShells } from "~/state/threads";
+import { readWorkspaceThreadFamily } from "~/state/orchestration";
+import { readEnvironment } from "~/state/environments";
+import { serverEnvironment } from "~/state/server";
+import { useAtomCommand } from "~/state/use-atom-command";
+import { toastManager } from "../ui/toast";
+
+export const PERSONAL = "personal";
+
+export function workspaceAreas(settings: ServerSettings | undefined) {
+  return {
+    [PERSONAL]: { name: m(msg("My workspace")), journalism: false },
+    ...settings?.workspaceAreas,
+  } as Record<string, { name: string; journalism: boolean }>;
+}
+
+export function visibleProjectThreads(
+  project: EnvironmentProject,
+  threads: ReadonlyArray<EnvironmentThreadShell>,
+) {
+  return threads
+    .filter(
+      (t) =>
+        t.environmentId === project.environmentId &&
+        t.projectId === project.id &&
+        !t.deletedAt &&
+        !t.archivedAt,
+    )
+    .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+}
+
+export function useSaveOrganization() {
+  const update = useAtomCommand(serverEnvironment.updateSettings, { reportFailure: false });
+  return async (environmentId: EnvironmentId, patch: ServerSettingsPatch) => {
+    const result = await update({ environmentId, input: { patch } });
+    if (result._tag === "Success") return true;
+    const reason = squashAtomCommandFailure(result);
+    toastManager.add({
+      type: "error",
+      title: m(msg("Could not save workspace")),
+      description: reason instanceof Error ? reason.message : String(reason),
+    });
+    return false;
+  };
+}
+
+export const useWorkspacePanel = create<{
+  fileProjectKey: string | null;
+  show: (key: string | null) => void;
+}>((set) => ({
+  fileProjectKey: null,
+  show: (fileProjectKey) => set({ fileProjectKey }),
+}));
+
+export function useOpenWorkspaceProject() {
+  const openDraft = useNewThreadHandler();
+  const navigate = useNavigate();
+  const save = useSaveOrganization();
+  const readFamily = useAtomCommand(readWorkspaceThreadFamily);
+  return async (project: EnvironmentProject, files = false) => {
+    const ref = scopeProjectRef(project.environmentId, project.id);
+    const settings = readEnvironment(project.environmentId)?.serverConfig?.settings;
+    const preferred = settings?.workspaceMainThreads?.[project.id] ?? null;
+    const visible = visibleProjectThreads(
+      project,
+      appAtomRegistry.get(environmentThreadShells.visibleThreadShellsAtom),
+    );
+    let main = resolveWorkspaceMain(project.id, preferred, visible, visible);
+    if (preferred && !visible.some((t) => t.id === preferred)) {
+      // The live shell omits older settled threads. Consult the native family before replacing Main.
+      const result = await readFamily({
+        environmentId: project.environmentId,
+        input: { threadId: preferred, compactShell: true, compactIds: true },
+      });
+      if (result._tag === "Failure") {
+        const error = squashAtomCommandFailure(result);
+        toastManager.add({
+          type: "error",
+          title: m(msg("Could not open Main chat")),
+          description: error instanceof Error ? error.message : String(error),
+        });
+        return;
+      }
+      main = resolveWorkspaceMain(project.id, preferred, result.value.threads, visible);
+    }
+    if (main !== preferred) {
+      await save(project.environmentId, { workspaceMainThreads: { [project.id]: main } });
+    }
+    useWorkspacePanel.getState().show(files ? scopedProjectKey(ref) : null);
+    if (main) {
+      await navigate({
+        to: "/$environmentId/$threadId",
+        params: scopeThreadRef(project.environmentId, main),
+      });
+    } else {
+      await openDraft(ref, { envMode: "local" });
+    }
+  };
+}

@@ -4005,6 +4005,30 @@ export const layerWsRpc = (
                 }),
             ),
           ),
+        [WS_METHODS.projectsMoveFile]: (input) =>
+          workspaceFileSystem.moveFile(input).pipe(
+            Effect.mapError(
+              (cause) =>
+                new ProjectWriteFileError({
+                  cwd: input.cwd,
+                  relativePath: input.relativePath,
+                  ...projectFileFailureContext(cause),
+                  cause,
+                }),
+            ),
+          ),
+        [WS_METHODS.projectsCreateFile]: (input) =>
+          workspaceFileSystem.writeFile(input, { encoding: input.encoding ?? "utf8" }).pipe(
+            Effect.mapError(
+              (cause) =>
+                new ProjectWriteFileError({
+                  cwd: input.cwd,
+                  relativePath: input.relativePath,
+                  ...projectFileFailureContext(cause),
+                  cause,
+                }),
+            ),
+          ),
         [WS_METHODS.projectsWriteFile]: (input) =>
           workspaceFileSystem.writeFile(input).pipe(
             Effect.mapError(

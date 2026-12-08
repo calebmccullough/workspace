@@ -239,12 +239,12 @@ function RootRouteBranch() {
         </>
       ) : (
         <FirstRunGate
-          enabled={primaryEnvironmentAuthenticated}
+          enabled={primaryEnvironmentAuthenticated && !isElectron}
           hostedStatic={authGateState.status === "hosted-static"}
         >
           {appHosts}
-          {primaryEnvironmentAuthenticated ? (
-            <EventRouter skipInitialBootstrapNavigation={returningFromWelcome} />
+          {primaryEnvironmentAuthenticated && !isElectron ? (
+            <EventRouter skipInitialBootstrapNavigation={returningFromWelcome || isElectron} />
           ) : null}
           {appShell}
         </FirstRunGate>
