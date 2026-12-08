@@ -208,6 +208,7 @@ export function WorkspaceThreadFrame({
             <Button
               size="xs"
               variant="ghost-muted"
+              aria-label={gt`New side chat`}
               onClick={() => void openDraft(ref, { envMode: "local" })}
             >
               <Plus />
