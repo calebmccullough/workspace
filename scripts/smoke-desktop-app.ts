@@ -8,6 +8,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeTimersPromises from "node:timers/promises";
 import * as NodeUtil from "node:util";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { chromium, type Browser } from "playwright-core";
 
 // A snapshot from an older build on purpose: the packaged server must migrate it forward, as it
@@ -25,6 +26,7 @@ const { values } = NodeUtil.parseArgs({
     "artifacts-dir": { type: "string" },
   },
 });
+const platform = HostProcess.Platform.defaultValue();
 const executable = values.executable;
 if (!executable)
   throw new Error(
@@ -74,16 +76,17 @@ try {
     executable,
     [
       ...(values.app ? [NodePath.resolve(values.app)] : []),
+      // A disposable test profile must not ask to unlock the user's login keychain.
+      ...(platform === "darwin" ? ["--use-mock-keychain"] : []),
       // Linux CI runners do not allow the Chromium sandbox's user namespaces.
-      "--no-sandbox",
+      ...(platform === "linux" ? ["--no-sandbox"] : []),
       "--remote-debugging-port=0",
     ],
     {
       stdio: ["ignore", "inherit", "pipe"],
-      // HOME stays real: on macOS a fake HOME has no login keychain, and safeStorage blocks the
-      // main process on a keychain dialog. WORKSPACE_HOME isolates the app and Chromium profiles.
       env: {
         ...childEnvironment,
+        ...(platform === "darwin" ? { HOME: home } : {}),
         XDG_CONFIG_HOME: NodePath.join(home, ".config"),
         XDG_DATA_HOME: NodePath.join(home, ".local/share"),
         WORKSPACE_HOME: t3Home,
