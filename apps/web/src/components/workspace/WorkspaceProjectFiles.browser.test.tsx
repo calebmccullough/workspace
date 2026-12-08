@@ -1,5 +1,6 @@
 import { WorkspaceFileBucket } from "./WorkspaceFileTree";
 import { contextListing } from "./workspaceContextModel";
+import type { ComponentProps } from "react";
 import { EnvironmentId } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { render } from "../../../test/render";
@@ -53,7 +54,13 @@ vi.mock(import("~/components/files/projectFilesQueryState"), async (original) =>
 }));
 
 const folder = "/test/writing";
-function ProjectView({ width = 900 }: { width?: number }) {
+function ProjectView({
+  width = 900,
+  browser,
+}: {
+  width?: number;
+  browser?: ComponentProps<typeof WorkspaceProjectFiles>["browser"];
+}) {
   const tabs = useWorkspacePanel((s) => s.tabs[folder] ?? emptyWorkspaceTabs);
   const select = useWorkspacePanel((state) => state.select);
   const close = useWorkspacePanel((state) => state.closeTab);
@@ -63,6 +70,7 @@ function ProjectView({ width = 900 }: { width?: number }) {
       <WorkspaceProjectFiles
         cwd={folder}
         environmentId={EnvironmentId.make("local-test")}
+        browser={browser}
         writing={tabs.split || isWorkspaceDraft(tabs.selectedPath ?? "")}
         tabs={tabs}
         onSelectPath={(path) => select(folder, path)}
@@ -117,6 +125,33 @@ it("keeps the draft mounted when opening, changing and closing a reference besid
   await expect.element(editor).toHaveValue("My draft");
   await screen.getByRole("button", { name: "Split view" }).click();
   await expect.element(second).toBeVisible();
+});
+
+it("keeps the same draft and saved page when the browser occupies the source pane", async () => {
+  useWorkspacePanel.setState({ tabs: {} });
+  const panel = useWorkspacePanel.getState();
+  panel.select(folder, "docs/Article.md");
+  const source = "sources/Port survey — example.org.webpage.html";
+  panel.select(folder, source);
+  panel.toggleSplit(folder);
+  const browser = { open: false, setButton: vi.fn(), setPanel: vi.fn(), close: vi.fn() };
+  await using screen = await render(<ProjectView browser={browser} />);
+  const editor = screen.getByRole("textbox", { name: "Draft body" }).element();
+  const page = screen.getByRole("tabpanel", { name: "Port survey" });
+  const original = page.element();
+  await screen.rerender(<ProjectView browser={{ ...browser, open: true }} />);
+  const live = screen.getByRole("region", { name: "Browser" });
+  await expect.element(live).toBeVisible();
+  expect(live.element().getBoundingClientRect().x).toBeGreaterThan(
+    editor.getBoundingClientRect().x,
+  );
+  expect(original.hasAttribute("hidden")).toBe(true);
+  await screen.getByRole("tab", { name: "Port survey" }).click();
+  expect(browser.close).toHaveBeenCalledOnce();
+  await screen.rerender(<ProjectView browser={browser} />);
+  await expect.element(page).toBeVisible();
+  expect(page.element()).toBe(original);
+  expect(screen.getByRole("textbox", { name: "Draft body" }).element()).toBe(editor);
 });
 
 it("counts nested Context sources and groups them by topic, file type or title", () => {

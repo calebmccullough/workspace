@@ -47,6 +47,8 @@ import { useEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 
 const FileStage = lazy(() => import("./WorkspaceFileStage"));
+const referenceColumn =
+  "col-start-1 row-start-2 border-t @min-[40rem]/stage:col-start-2 @min-[40rem]/stage:row-start-1 @min-[40rem]/stage:border-t-0 @min-[40rem]/stage:border-l";
 const directories = ["docs", "sources", "artifacts"] as const;
 type Bucket = (typeof directories)[number];
 
@@ -69,6 +71,14 @@ function validFilename(name: string) {
 export function WorkspaceProjectFiles(
   props: Location & {
     readonly navigatorFooter?: ReactNode;
+    readonly browser?:
+      | {
+          open: boolean;
+          setButton: (node: HTMLDivElement | null) => void;
+          setPanel: (node: HTMLDivElement | null) => void;
+          close: () => void;
+        }
+      | undefined;
     readonly tabs: WorkspaceFileTabs;
     readonly writing: boolean;
     readonly onToggleSplit: () => void;
@@ -81,7 +91,12 @@ export function WorkspaceProjectFiles(
   const gt = useGT();
   const messages = useMessages();
   const { tabs } = props;
-  const { selectedPath: selected, split, draftPath, referencePath, openPaths } = tabs;
+  const { selectedPath: selected, draftPath, referencePath, openPaths } = tabs;
+  const browserOpen = props.browser?.open === true;
+  const [browserSplit, setBrowserSplit] = useState<boolean | null>(null);
+  const split = browserOpen
+    ? !!draftPath && (browserSplit ?? (tabs.split || selected === draftPath))
+    : tabs.split;
   const [paneWidth, setPaneWidth] = useState(960);
   const [folderChoice, showFolder] = useState<boolean | null>(null);
   const drawer = paneWidth < (split ? 840 : 600);
@@ -95,8 +110,16 @@ export function WorkspaceProjectFiles(
   });
   const folderVisible = folderChoice ?? !drawer;
   const [choosingReference, setChoosingReference] = useState<string | null>(null);
-  const chooserVisible = split && (!referencePath || choosingReference === referencePath);
+  const chooserVisible =
+    !browserOpen && split && (!referencePath || choosingReference === referencePath);
   const select = (path: string | null) => {
+    if (browserOpen) {
+      if (path && isWorkspaceDraft(path)) setBrowserSplit(true);
+      else {
+        if (draftPath && split !== tabs.split) props.onToggleSplit();
+        props.browser?.close();
+      }
+    }
     setChoosingReference(null);
     if (drawer) showFolder(null);
     props.onSelectPath(path);
@@ -247,7 +270,8 @@ export function WorkspaceProjectFiles(
       aria-pressed={split}
       onClick={() => {
         setChoosingReference(null);
-        props.onToggleSplit();
+        if (browserOpen) setBrowserSplit(!split);
+        else props.onToggleSplit();
       }}
     >
       <Columns2 />
@@ -450,12 +474,13 @@ export function WorkspaceProjectFiles(
               {openPaths.map((path) => {
                 const title = workspaceWebPageIdentity(path)?.title ?? workspaceDocumentTitle(path);
                 const TabIcon = projectTabIcon(path);
+                const showing = browserOpen ? split && path === draftPath : selected === path;
                 return (
                   <div
                     key={path}
                     className={cn(
                       "flex min-w-16 max-w-44 shrink items-center border-b-2 border-b-transparent text-muted-foreground",
-                      selected === path && "border-b-primary text-foreground",
+                      showing && "border-b-primary text-foreground",
                     )}
                   >
                     <SharedTooltipTrigger
@@ -465,7 +490,7 @@ export function WorkspaceProjectFiles(
                         <button
                           type="button"
                           role="tab"
-                          aria-selected={selected === path}
+                          aria-selected={showing}
                           tabIndex={selected === path ? 0 : -1}
                           onKeyDown={(event) => {
                             const index = openPaths.indexOf(path);
@@ -507,6 +532,7 @@ export function WorkspaceProjectFiles(
               })}
             </div>
             <div className="flex shrink-0 items-center gap-1 border-l px-1">
+              {props.browser && <div className="flex items-center" ref={props.browser.setButton} />}
               {splitToggle}
               {refreshButton}
             </div>
@@ -527,16 +553,15 @@ export function WorkspaceProjectFiles(
                   onFocusCapture={() => activatePane(path)}
                   onPointerDownCapture={() => activatePane(path)}
                   hidden={
-                    split
-                      ? path !== draftPath && (path !== referencePath || chooserVisible)
-                      : path !== selected
+                    browserOpen
+                      ? !split || path !== draftPath
+                      : split
+                        ? path !== draftPath && (path !== referencePath || chooserVisible)
+                        : path !== selected
                   }
                   className={cn(
                     "min-h-0 min-w-0 overflow-hidden",
-                    split &&
-                      (path === draftPath
-                        ? "col-start-1 row-start-1"
-                        : "col-start-1 row-start-2 border-t @min-[40rem]/stage:col-start-2 @min-[40rem]/stage:row-start-1 @min-[40rem]/stage:border-t-0 @min-[40rem]/stage:border-l"),
+                    split && (path === draftPath ? "col-start-1 row-start-1" : referenceColumn),
                   )}
                 >
                   <div className="flex h-full min-h-0 flex-col">
@@ -577,6 +602,18 @@ export function WorkspaceProjectFiles(
                   </div>
                 </div>
               ))}
+              {props.browser && (
+                <div
+                  ref={props.browser.setPanel}
+                  role="region"
+                  aria-label={gt`Browser`}
+                  hidden={!browserOpen}
+                  className={cn(
+                    "flex min-h-0 min-w-0 flex-col overflow-hidden",
+                    split && referenceColumn,
+                  )}
+                />
+              )}
               {chooserVisible && (
                 <section
                   aria-label={gt`Choose source`}
@@ -627,7 +664,7 @@ export function WorkspaceProjectFiles(
                   )}
                 </section>
               )}
-              {!selected && (
+              {!selected && !browserOpen && (
                 <div className="m-auto max-w-sm px-5 py-8 text-center">
                   <FilePenLine className="mx-auto mb-3 size-6 text-muted-foreground" />
                   <h3 className="text-base font-semibold">

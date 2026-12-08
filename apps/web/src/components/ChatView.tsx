@@ -1,3 +1,4 @@
+import { WorkspaceBrowserButton, WorkspaceBrowserHost } from "./workspace/WorkspaceBrowserHost";
 import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages, plural, part as gtPart } from "gt-react";
@@ -1309,10 +1310,15 @@ export default function ChatView(props: ChatViewProps) {
     activeThreadKey,
     panelAnimationDurationMs,
   );
+  const projectBrowser = use(WorkspaceBrowserHost);
+  const browserHost =
+    !embedded && rightPanelPresence.value?.activeSurface?.kind === "preview"
+      ? (projectBrowser?.panel ?? null)
+      : null;
   const rightPanelPresent = rightPanelPresence.present;
   const rightPanelControlsInPanel =
     shouldUsePlanSidebarSheet && rightPanelPresent && rightPanelOpen;
-  const rightPanelControlsAtRoot = rightPanelPresent && !shouldUsePlanSidebarSheet;
+  const rightPanelControlsAtRoot = rightPanelPresent && !shouldUsePlanSidebarSheet && !browserHost;
   const renderedRightPanelSurface = rightPanelPresence.value?.activeSurface ?? null;
   const renderedRightPanelSurfaces = rightPanelPresence.value?.surfaces ?? [];
   const previewMiniPlayerVisible = shouldRenderPreviewMiniPlayer(
@@ -1322,7 +1328,7 @@ export default function ChatView(props: ChatViewProps) {
   const canMaximizeRightPanel = rightPanelOpen;
   // An embedded side chat has no panel; a stale maximized flag would hide its own column.
   const rightPanelMaximized =
-    !embedded && canMaximizeRightPanel && rightPanelState.maximized === true;
+    !embedded && !browserHost && canMaximizeRightPanel && rightPanelState.maximized === true;
   const inlineRightPanelOwnsTitleBar = rightPanelOpen && !shouldUsePlanSidebarSheet;
   const [threadPanelPopoverHandle] = useState(PopoverCreateHandle);
   const [chatCanvasStore] = useState(createChatCanvasStore);
@@ -2710,6 +2716,7 @@ export default function ChatView(props: ChatViewProps) {
     : null;
   const {
     activateRightPanelSurfaceStable,
+    togglePreviewPanelStable,
     addDeviceSurfaceStable,
     addDiffSurfaceStable,
     addFilesSurfaceStable,
@@ -4566,9 +4573,25 @@ export default function ChatView(props: ChatViewProps) {
         ) : null}
       </div>
 
+      {projectBrowser?.button &&
+        activeThreadRef &&
+        !embedded &&
+        canOperatePreview &&
+        browserAvailable && (
+          <WorkspaceBrowserButton
+            host={projectBrowser.button}
+            open={previewPanelOpen}
+            onClick={
+              previewPanelOpen
+                ? () => useRightPanelStore.getState().close(activeThreadRef)
+                : togglePreviewPanelStable
+            }
+          />
+        )}
       {rightPanelPresent && activeThreadRef && !embedded ? (
         <ChatRightPanel
           ref={rightPanelTabsRef}
+          browserHost={browserHost}
           sheet={shouldUsePlanSidebarSheet}
           workspaceLayoutElement={workspaceLayoutElement}
           widthStorageKey={`t3code:preview-panel-width:${activeThreadKey}`}

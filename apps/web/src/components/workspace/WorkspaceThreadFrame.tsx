@@ -1,3 +1,6 @@
+import { WorkspaceBrowserHost } from "./WorkspaceBrowserHost";
+import { selectActiveRightPanel, useRightPanelStore } from "~/rightPanelStore";
+import { usePreviewAvailable } from "~/browser/previewRuntime";
 import { T, useGT } from "gt-react";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -9,6 +12,7 @@ import {
 } from "@t3tools/client-runtime/environment";
 import {
   AuthSettingsWriteScope,
+  AuthPreviewOperateScope,
   type EnvironmentId,
   type ProjectId,
   type ThreadId,
@@ -101,6 +105,14 @@ export function WorkspaceThreadFrame({
   const closePath = useWorkspacePanel((s) => s.closeTab);
   const toggleSplit = useWorkspacePanel((s) => s.toggleSplit);
   const writing = !!tabs.draftPath && (tabs.split || isWorkspaceDraft(tabs.selectedPath ?? ""));
+  const threadRef = environmentId && threadId ? scopeThreadRef(environmentId, threadId) : null;
+  const browserAvailable = usePreviewAvailable(environmentId);
+  const canBrowse = useEnvironmentScope(environmentId, AuthPreviewOperateScope);
+  const browserOpen = useRightPanelStore(
+    (s) => selectActiveRightPanel(s.byThreadKey, threadRef) === "preview",
+  );
+  const [browserButton, setBrowserButton] = useState<HTMLDivElement | null>(null);
+  const [browserPanel, setBrowserPanel] = useState<HTMLDivElement | null>(null);
   const wide = useMediaQuery("lg");
   const [agentChoice, setAgentChoice] = useState<boolean | null>(null);
   const agentOpen = agentChoice ?? wide;
@@ -306,6 +318,16 @@ export function WorkspaceThreadFrame({
             <WorkspaceProjectFiles
               key={key}
               cwd={cwd}
+              browser={
+                threadRef && canBrowse && browserAvailable
+                  ? {
+                      open: browserOpen,
+                      setButton: setBrowserButton,
+                      setPanel: setBrowserPanel,
+                      close: () => useRightPanelStore.getState().close(threadRef),
+                    }
+                  : undefined
+              }
               writing={writing}
               tabs={tabs}
               onToggleSplit={() => toggleSplit(folder)}
@@ -363,7 +385,11 @@ export function WorkspaceThreadFrame({
               onClose={() => setAgentChoice(false)}
             />
           )}
-          {children}
+          <WorkspaceBrowserHost
+            value={files ? { button: browserButton, panel: browserPanel } : null}
+          >
+            {children}
+          </WorkspaceBrowserHost>
         </div>
       </div>
     </>
