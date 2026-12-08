@@ -142,7 +142,7 @@ type Bucket = "docs" | "sources" | "artifacts";
 export default function WorkspaceFileStage(
   props: FileProps & {
     readonly onMove: (destination: Bucket) => void;
-    readonly bucketNames: Record<Bucket, string>;
+    readonly moveLabels: Record<Bucket, string>;
   },
 ) {
   const gt = useGT();
@@ -176,10 +176,9 @@ export default function WorkspaceFileStage(
               {(["docs", "sources", "artifacts"] as const)
                 .filter((key) => !props.path.startsWith(key + "/"))
                 .map((key) => (
-                  <MenuItem
-                    key={key}
-                    onClick={() => props.onMove(key)}
-                  >{gt`Move to ${props.bucketNames[key]}`}</MenuItem>
+                  <MenuItem key={key} onClick={() => props.onMove(key)}>
+                    {props.moveLabels[key]}
+                  </MenuItem>
                 ))}
             </MenuPopup>
           </Menu>

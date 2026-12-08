@@ -230,6 +230,16 @@ export function WorkspaceProjectFiles(
     sources: props.journalism ? gt`Sources` : gt`Context`,
     artifacts: gt`Artifacts`,
   };
+  const importLabels = {
+    docs: gt`Import into Drafts`,
+    sources: props.journalism ? gt`Import into Sources` : gt`Import into Context`,
+    artifacts: gt`Import into Artifacts`,
+  };
+  const moveLabels = {
+    docs: gt`Move to Drafts`,
+    sources: props.journalism ? gt`Move to Sources` : gt`Move to Context`,
+    artifacts: gt`Move to Artifacts`,
+  };
   return (
     <section
       aria-label={gt`Project files`}
@@ -296,7 +306,7 @@ export function WorkspaceProjectFiles(
                       size="icon-xs"
                       variant="ghost"
                       disabled={busy}
-                      aria-label={gt`Import into ${label[path]}`}
+                      aria-label={importLabels[path]}
                       onClick={() => {
                         importBucket.current = path;
                         importInput.current?.click();
@@ -390,7 +400,7 @@ export function WorkspaceProjectFiles(
                 revision={revision}
                 canWrite={canWrite && !busy}
                 onMove={moveSelected}
-                bucketNames={label}
+                moveLabels={moveLabels}
               />
             </Suspense>
           ) : (
