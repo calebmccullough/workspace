@@ -337,7 +337,11 @@ import {
   ProjectSearchEntriesResult,
   ProjectWriteFileError,
   ProjectWriteFileInput,
+  WebPageResourceInput,
+  WebPageResourceResult,
+  ProjectWebPageError,
   ProjectCreateFileInput,
+  ProjectSetContextTopicInput,
   ProjectMoveFileInput,
   ProjectWriteFileResult,
 } from "./project.ts";
@@ -525,7 +529,9 @@ export const WS_METHODS = {
   projectsSearchContents: "projects.searchContents",
   projectsSearchEntries: "projects.searchEntries",
   projectsWriteFile: "projects.writeFile",
+  projectsReadWebPageResource: "projects.readWebPageResource",
   projectsCreateFile: "projects.createFile",
+  projectsSetContextTopic: "projects.setContextTopic",
   projectsMoveFile: "projects.moveFile",
   projectsMutate: "projects.mutate",
   projectsEnsureScratch: "projects.ensureScratch",
@@ -1789,10 +1795,22 @@ const WsProjectsReadFileRpc = Rpc.make(WS_METHODS.projectsReadFile, {
   error: Schema.Union([ProjectReadFileError, EnvironmentAuthorizationError]),
 });
 
+const WsProjectsSetContextTopicRpc = Rpc.make(WS_METHODS.projectsSetContextTopic, {
+  payload: ProjectSetContextTopicInput,
+  success: ProjectWriteFileResult,
+  error: Schema.Union([ProjectWriteFileError, EnvironmentAuthorizationError]),
+});
+
 const WsProjectsMoveFileRpc = Rpc.make(WS_METHODS.projectsMoveFile, {
   payload: ProjectMoveFileInput,
   success: ProjectWriteFileResult,
   error: Schema.Union([ProjectWriteFileError, EnvironmentAuthorizationError]),
+});
+
+const WsProjectsReadWebPageResourceRpc = Rpc.make(WS_METHODS.projectsReadWebPageResource, {
+  payload: WebPageResourceInput,
+  success: WebPageResourceResult,
+  error: Schema.Union([ProjectWebPageError, EnvironmentAuthorizationError]),
 });
 
 const WsProjectsCreateFileRpc = Rpc.make(WS_METHODS.projectsCreateFile, {
@@ -2873,7 +2891,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsCreateFromThreadRpc,
   WsThreadsMoveWorkspaceRpc,
   WsProjectsWriteFileRpc,
+  WsProjectsReadWebPageResourceRpc,
   WsProjectsCreateFileRpc,
+  WsProjectsSetContextTopicRpc,
   WsProjectsMoveFileRpc,
   WsProjectsMutateRpc,
   WsShellOpenInEditorRpc,

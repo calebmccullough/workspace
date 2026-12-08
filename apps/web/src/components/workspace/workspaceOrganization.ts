@@ -15,6 +15,8 @@ import { isWorkspaceDraft } from "./workspaceDraftIdentity";
 import { resolveWorkspaceMain } from "./workspaceMain";
 import { useNavigate } from "@tanstack/react-router";
 import { create } from "zustand";
+import { persist, createJSONStorage } from "zustand/middleware";
+import { resolveStorage } from "~/lib/storage";
 
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
@@ -97,89 +99,109 @@ export const useWorkspacePanel = create<{
   select: (folder: string, path: string | null, directory?: boolean, line?: number | null) => void;
   toggleSplit: (folder: string) => void;
   closeTab: (folder: string, path: string) => void;
-}>((set) => ({
-  fileProjectKey: null,
-  tabs: {},
-  show: (fileProjectKey) => set({ fileProjectKey }),
-  select: (folder, path, directory = false, line) =>
-    set((state) => {
-      const tabs = state.tabs[folder] ?? emptyWorkspaceTabs;
-      const next = directory
-        ? { ...tabs, revealDirectory: path }
-        : {
-            ...tabs,
-            ...(path && (isWorkspaceDraft(path) ? { draftPath: path } : { referencePath: path })),
-            lines:
-              path && line !== undefined
-                ? {
-                    ...tabs.lines,
-                    [path]:
-                      line === null
-                        ? null
-                        : { path, line, requestId: (tabs.lines[path]?.requestId ?? 0) + 1 },
-                  }
-                : tabs.lines,
-            selectedPath: path,
-            openPaths:
-              path && !tabs.openPaths.includes(path) ? [...tabs.openPaths, path] : tabs.openPaths,
-            revealDirectory: null,
+}>()(
+  persist(
+    (set) => ({
+      fileProjectKey: null,
+      tabs: {},
+      show: (fileProjectKey) => set({ fileProjectKey }),
+      select: (folder, path, directory = false, line) =>
+        set((state) => {
+          const tabs = state.tabs[folder] ?? emptyWorkspaceTabs;
+          const next = directory
+            ? { ...tabs, revealDirectory: path }
+            : {
+                ...tabs,
+                ...(path &&
+                  (isWorkspaceDraft(path) ? { draftPath: path } : { referencePath: path })),
+                lines:
+                  path && line !== undefined
+                    ? {
+                        ...tabs.lines,
+                        [path]:
+                          line === null
+                            ? null
+                            : { path, line, requestId: (tabs.lines[path]?.requestId ?? 0) + 1 },
+                      }
+                    : tabs.lines,
+                selectedPath: path,
+                openPaths:
+                  path && !tabs.openPaths.includes(path)
+                    ? [...tabs.openPaths, path]
+                    : tabs.openPaths,
+                revealDirectory: null,
+              };
+          return { tabs: { ...state.tabs, [folder]: next } };
+        }),
+      toggleSplit: (folder) =>
+        set((state) => {
+          const tabs = state.tabs[folder];
+          if (!tabs?.draftPath) return state;
+          return {
+            tabs: {
+              ...state.tabs,
+              [folder]: {
+                ...tabs,
+                selectedPath: tabs.draftPath,
+                split: !tabs.split,
+              },
+            },
           };
-      return { tabs: { ...state.tabs, [folder]: next } };
+        }),
+      closeTab: (folder, path) =>
+        set((state) => {
+          const tabs = state.tabs[folder];
+          if (!tabs || !tabs.openPaths.includes(path)) return state;
+          const index = tabs.openPaths.indexOf(path);
+          const openPaths = tabs.openPaths.filter((open) => open !== path);
+          const selectedPath =
+            tabs.selectedPath === path
+              ? (openPaths[Math.min(index, openPaths.length - 1)] ?? null)
+              : tabs.selectedPath;
+          const draftPath =
+            selectedPath && isWorkspaceDraft(selectedPath)
+              ? selectedPath
+              : path === tabs.draftPath
+                ? (openPaths.findLast(isWorkspaceDraft) ?? null)
+                : tabs.draftPath;
+          const referencePath =
+            selectedPath && !isWorkspaceDraft(selectedPath)
+              ? selectedPath
+              : path === tabs.referencePath
+                ? (openPaths.findLast((open) => !isWorkspaceDraft(open)) ?? null)
+                : tabs.referencePath;
+          const { [path]: _closed, ...lines } = tabs.lines;
+          return {
+            tabs: {
+              ...state.tabs,
+              [folder]: {
+                ...tabs,
+                selectedPath,
+                openPaths,
+                lines,
+                draftPath,
+                referencePath,
+                split: tabs.split && !!draftPath,
+              },
+            },
+          };
+        }),
     }),
-  toggleSplit: (folder) =>
-    set((state) => {
-      const tabs = state.tabs[folder];
-      if (!tabs?.draftPath) return state;
-      return {
-        tabs: {
-          ...state.tabs,
-          [folder]: {
-            ...tabs,
-            selectedPath: tabs.draftPath,
-            split: !tabs.split,
-          },
-        },
-      };
-    }),
-  closeTab: (folder, path) =>
-    set((state) => {
-      const tabs = state.tabs[folder];
-      if (!tabs || !tabs.openPaths.includes(path)) return state;
-      const index = tabs.openPaths.indexOf(path);
-      const openPaths = tabs.openPaths.filter((open) => open !== path);
-      const selectedPath =
-        tabs.selectedPath === path
-          ? (openPaths[Math.min(index, openPaths.length - 1)] ?? null)
-          : tabs.selectedPath;
-      const draftPath =
-        selectedPath && isWorkspaceDraft(selectedPath)
-          ? selectedPath
-          : path === tabs.draftPath
-            ? (openPaths.findLast(isWorkspaceDraft) ?? null)
-            : tabs.draftPath;
-      const referencePath =
-        selectedPath && !isWorkspaceDraft(selectedPath)
-          ? selectedPath
-          : path === tabs.referencePath
-            ? (openPaths.findLast((open) => !isWorkspaceDraft(open)) ?? null)
-            : tabs.referencePath;
-      const { [path]: _closed, ...lines } = tabs.lines;
-      return {
-        tabs: {
-          ...state.tabs,
-          [folder]: {
-            ...tabs,
-            selectedPath,
-            openPaths,
-            lines,
-            draftPath,
-            referencePath,
-            split: tabs.split && !!draftPath,
-          },
-        },
-      };
-    }),
-}));
+    {
+      name: "workspace:project-file-tabs:v1",
+      storage: createJSONStorage(() =>
+        resolveStorage(typeof window !== "undefined" ? window.localStorage : undefined),
+      ),
+      partialize: ({ tabs }) => ({
+        tabs: Object.fromEntries(
+          Object.entries(tabs)
+            .filter(([, tab]) => tab.openPaths.length > 0)
+            .map(([folder, tab]) => [folder, { ...tab, revealDirectory: null, lines: {} }]),
+        ),
+      }),
+    },
+  ),
+);
 
 export function useOpenWorkspaceProject() {
   const openDraft = useNewThreadHandler();

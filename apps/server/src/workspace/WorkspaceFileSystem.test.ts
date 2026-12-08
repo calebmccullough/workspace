@@ -15,6 +15,7 @@ import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as KnownWorkspaces from "./KnownWorkspaces.ts";
 import * as WorkspaceEntries from "./WorkspaceEntries.ts";
+import { WORKSPACE_CONTEXT_TOPICS_FILE } from "@t3tools/contracts";
 import { workspaceFolderGuide } from "../project/workspaceScaffold.ts";
 import * as WorkspaceFileSystem from "./WorkspaceFileSystem.ts";
 import * as WorkspacePaths from "./WorkspacePaths.ts";
@@ -426,6 +427,37 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
         expect(Array.from(yield* fs.readFile(path.join(cwd, relativePath)))).toEqual([0, 255, 1]);
         expect(yield* fs.readDirectory(path.join(cwd, "sources"))).toEqual(["input.bin"]);
       }),
+    );
+
+    it.effect(
+      "persists concurrent source group assignments and preserves unreadable metadata",
+      () =>
+        Effect.gen(function* () {
+          const service = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const cwd = yield* makeTempDir;
+          const inputs = ["sources/ledger.csv", "archive/report.md"];
+          yield* Effect.forEach(
+            inputs,
+            (relativePath) => service.setContextTopic({ cwd, relativePath, topic: "Harbor" }),
+            { concurrency: "unbounded" },
+          );
+          const file = path.join(cwd, WORKSPACE_CONTEXT_TOPICS_FILE);
+          expect(JSON.parse(yield* fs.readFileString(file)).byPath).toEqual({
+            "sources/ledger.csv": "Harbor",
+            "archive/report.md": "Harbor",
+          });
+          yield* service.setContextTopic({ cwd, relativePath: "archive/report.md", topic: null });
+          expect(JSON.parse(yield* fs.readFileString(file)).byPath).toEqual({
+            "sources/ledger.csv": "Harbor",
+          });
+          yield* fs.writeFileString(file, "unknown format");
+          yield* service
+            .setContextTopic({ cwd, relativePath: "sources/ledger.csv", topic: "New" })
+            .pipe(Effect.flip);
+          expect(yield* fs.readFileString(file)).toBe("unknown format");
+        }),
     );
 
     it.effect(

@@ -29,6 +29,7 @@ import { isExplicitRelativePath, isNetworkPath, isWindowsAbsolutePath } from "@t
 import { normalizeSearchQuery, PATH_QUERY_PREFIX_PATTERN } from "@t3tools/shared/searchRanking";
 
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
+import { listWorkspaceContext } from "./workspaceContextList.ts";
 import { isWorkspaceScaffoldEntry } from "../project/workspaceScaffold.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as WorkspacePaths from "./WorkspacePaths.ts";
@@ -431,6 +432,18 @@ export const make = Effect.gen(function* () {
   const list: WorkspaceEntries["Service"]["list"] = Effect.fn("WorkspaceEntries.list")(
     function* (input) {
       const normalizedCwd = yield* normalizeWorkspaceRoot(input.cwd);
+      if (input.workspaceContext) {
+        return yield* Effect.tryPromise({
+          try: () => listWorkspaceContext(normalizedCwd),
+          catch: (cause) =>
+            new WorkspaceEntriesReadDirectoryError({
+              cwd: normalizedCwd,
+              partialPath: "",
+              parentPath: normalizedCwd,
+              cause,
+            }),
+        });
+      }
       if (input.directoryPath !== undefined) {
         const directoryPath = input.directoryPath;
         const toError = (cause: unknown) =>

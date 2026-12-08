@@ -264,6 +264,7 @@ import * as WorkspaceFolders from "./workspace/WorkspaceFolders.ts";
 import * as LayoutCommandApprovalWrites from "./workspace/LayoutCommandApprovalWrites.ts";
 import * as TaskFolders from "./workspace/TaskFolders.ts";
 import * as KnownWorkspaces from "./workspace/KnownWorkspaces.ts";
+import { readWebPageResource } from "./workspace/readWebPageResource.ts";
 import * as WorkspaceFileSystem from "./workspace/WorkspaceFileSystem.ts";
 import { readWorkflowScript } from "./orchestration-v2/workflowScriptQuery.ts";
 import * as WorkspacePaths from "./workspace/WorkspacePaths.ts";
@@ -4012,6 +4013,18 @@ export const layerWsRpc = (
                 }),
             ),
           ),
+        [WS_METHODS.projectsSetContextTopic]: (input) =>
+          workspaceFileSystem.setContextTopic(input).pipe(
+            Effect.mapError(
+              (cause) =>
+                new ProjectWriteFileError({
+                  cwd: input.cwd,
+                  relativePath: input.relativePath,
+                  ...projectFileFailureContext(cause),
+                  cause,
+                }),
+            ),
+          ),
         [WS_METHODS.projectsMoveFile]: (input) =>
           workspaceFileSystem.moveFile(input).pipe(
             Effect.mapError(
@@ -4024,6 +4037,7 @@ export const layerWsRpc = (
                 }),
             ),
           ),
+        [WS_METHODS.projectsReadWebPageResource]: readWebPageResource,
         [WS_METHODS.projectsCreateFile]: (input) =>
           workspaceFileSystem.writeFile(input, { encoding: input.encoding ?? "utf8" }).pipe(
             Effect.mapError(

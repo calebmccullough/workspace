@@ -101,6 +101,41 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
 
   describe("list", () => {
     it.effect(
+      "indexes nested reference files and their headings without including drafts or proposals",
+      () =>
+        Effect.gen(function* () {
+          const api = yield* WorkspaceEntries.WorkspaceEntries;
+          const cwd = yield* makeTempDir({});
+          yield* writeTextFile(cwd, "README.md", workspaceFolderGuide + "\n");
+          yield* writeTextFile(cwd, "sources/Regional/index.csv", "date,headline");
+          yield* writeTextFile(cwd, "archive/entry.md", "\uFEFF# Local coverage\r\n\r\nBody");
+          for (const path of [
+            "docs/Story.md",
+            "artifacts/chart.html",
+            "inbox/news.md",
+            ".local/cache.txt",
+            "node_modules/dep/x.txt",
+          ]) {
+            yield* writeTextFile(cwd, path);
+          }
+          const listing = yield* api.list({ cwd, workspaceContext: true });
+          expect(listing.truncated).toBe(false);
+          expect(
+            listing.entries
+              .filter((e) => e.kind === "file")
+              .sort((a, b) => a.path.localeCompare(b.path)),
+          ).toEqual([
+            { path: "archive/entry.md", kind: "file", displayTitle: "Local coverage" },
+            { path: "sources/Regional/index.csv", kind: "file" },
+          ]);
+          yield* writeTextFile(cwd, "archive/entry.md", "# Updated reporting notes");
+          const refreshed = yield* api.list({ cwd, workspaceContext: true });
+          expect(refreshed.entries.find((e) => e.path === "archive/entry.md")?.displayTitle).toBe(
+            "Updated reporting notes",
+          );
+        }),
+    );
+    it.effect(
       "keeps loose project material and filters only unchanged generated files in the project view",
       () =>
         Effect.gen(function* () {

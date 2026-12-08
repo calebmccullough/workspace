@@ -1,3 +1,5 @@
+import { WorkspaceFileBucket } from "./WorkspaceFileTree";
+import { contextListing } from "./workspaceContextModel";
 import { EnvironmentId } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { render } from "../../../test/render";
@@ -7,19 +9,39 @@ import { isWorkspaceDraft } from "./workspaceDraftIdentity";
 import "~/index.css";
 
 vi.mock(import("./WorkspaceFileStage"), () => ({
-  default: ({ path }) =>
-    isWorkspaceDraft(path) ? <textarea aria-label="Draft body" /> : <article>{path}</article>,
+  default: ({ path, headerAction }) =>
+    isWorkspaceDraft(path) ? (
+      <textarea aria-label="Draft body" />
+    ) : (
+      <article>
+        {headerAction}
+        {path}
+      </article>
+    ),
 }));
 
 vi.mock(import("~/components/files/projectFilesQueryState"), async (original) => ({
   ...(await original()),
-  useProjectEntriesQuery: (_environmentId, _cwd, directory) => ({
+  useProjectEntriesQuery: (_environmentId, _cwd, directory, _revision, _resolve, options) => ({
     data: {
       entries:
         directory === ""
           ? [
               { kind: "file", path: "Article.md" },
               { kind: "file", path: "Ledger.csv" },
+              ...(options?.workspaceContext
+                ? [
+                    {
+                      kind: "file" as const,
+                      path: "sources/Press/Port survey — example.org.webpage.html",
+                    },
+                    {
+                      kind: "file" as const,
+                      path: "archive/year/records.md",
+                      displayTitle: "Harbor report",
+                    },
+                  ]
+                : []),
             ]
           : [],
       truncated: false,
@@ -41,7 +63,6 @@ function ProjectView({ width = 900 }: { width?: number }) {
       <WorkspaceProjectFiles
         cwd={folder}
         environmentId={EnvironmentId.make("local-test")}
-        projectName="Test workspace"
         writing={tabs.split || isWorkspaceDraft(tabs.selectedPath ?? "")}
         tabs={tabs}
         onSelectPath={(path) => select(folder, path)}
@@ -59,6 +80,13 @@ it("keeps the draft mounted when opening, changing and closing a reference besid
   const editor = screen.getByRole("textbox", { name: "Draft body" });
   await editor.fill("My draft");
   const original = editor.element();
+  const nav = screen.getByRole("navigation", { name: "Project folders" });
+  await expect.element(nav).toBeVisible();
+  const grip = nav.getByRole("separator", { name: "Resize project folders" }).element();
+  const beforeWidth = nav.element().getBoundingClientRect().width;
+  grip.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  await expect.poll(() => nav.element().getBoundingClientRect().width).toBe(beforeWidth + 16);
+  grip.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
   await expect.element(screen.getByRole("tab", { name: "Article", exact: true })).toBeVisible();
   await screen.getByRole("button", { name: "Split view" }).click();
   const choose = screen.getByRole("region", { name: "Choose source" });
@@ -75,6 +103,11 @@ it("keeps the draft mounted when opening, changing and closing a reference besid
   const second = screen.getByRole("tabpanel", { name: "Ledger.csv" });
   await expect.element(second).toBeVisible();
   await screen.rerender(<ProjectView width={500} />);
+  await expect.element(nav).not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "Toggle project folders" }).click();
+  await expect.element(nav).toBeVisible();
+  await nav.getByRole("button", { name: "Close" }).click();
+  await expect.element(nav).not.toBeInTheDocument();
   expect(second.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(
     draft.element().getBoundingClientRect().bottom - 1,
   );
@@ -84,4 +117,71 @@ it("keeps the draft mounted when opening, changing and closing a reference besid
   await expect.element(editor).toHaveValue("My draft");
   await screen.getByRole("button", { name: "Split view" }).click();
   await expect.element(second).toBeVisible();
+});
+
+it("counts nested Context sources and groups them by topic, file type or title", () => {
+  const entries = [
+    { path: "archive/year/report.md", kind: "file", displayTitle: "Harbor report" },
+    { path: "sources/poll.csv", kind: "file" },
+    { path: "sources/Port survey — example.org.webpage.html", kind: "file" },
+    { path: "sources/port.png", kind: "file" },
+  ] as const;
+  const assignments = {
+    "archive/year/report.md": "Coverage",
+    "sources/Port survey — example.org.webpage.html": "Coverage",
+  };
+  const all = contextListing(entries, assignments, "folder", null);
+  expect(all.total).toBe(4);
+  expect(all.counts.web).toBe(1);
+  expect(all.root.folders.find((f) => f.title === "Coverage")?.items.map((i) => i.title)).toEqual([
+    "Harbor report",
+    "Port survey",
+  ]);
+  const filtered = contextListing(entries, assignments, "type", "web");
+  expect(filtered.root.folders[0]?.items[0]?.domain).toBe("example.org");
+  expect(filtered.root.count).toBe(1);
+  expect(filtered.counts.document).toBe(1);
+  expect(contextListing(entries, {}, "folder", null).root.folders[0]?.folders[0]?.id).toBe(
+    "archive/year",
+  );
+  expect(contextListing(entries, assignments, "title", null).root.folders).toEqual([]);
+});
+
+it("renders context as source cards, filters across folders and keeps each source openable", async () => {
+  const open = vi.fn();
+  await using screen = await render(
+    <WorkspaceFileBucket
+      environmentId={EnvironmentId.make("local-test")}
+      cwd={folder}
+      revision="1"
+      selected={null}
+      revealDirectory={null}
+      onSelect={open}
+      bucket="sources"
+      label="Context"
+      root={[]}
+      rootTruncated={false}
+      canWrite={false}
+      busy={false}
+    />,
+  );
+  await expect.element(screen.getByText("Harbor report", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("example.org", { exact: true })).toBeVisible();
+  const webpages = screen.getByRole("button", { name: "Web pages", exact: true });
+  await webpages.click();
+  await expect.element(screen.getByText("Harbor report", { exact: true })).not.toBeInTheDocument();
+  await screen
+    .getByRole("button", {
+      name: "sources/Press/Port survey — example.org.webpage.html",
+      exact: true,
+    })
+    .click();
+  expect(open).toHaveBeenCalledWith("sources/Press/Port survey — example.org.webpage.html");
+  await webpages.click();
+  await screen.getByRole("button", { name: "Sort", exact: true }).click();
+  await screen.getByRole("menuitemradio", { name: "By title", exact: true }).click();
+  await expect.element(screen.getByText("Harbor report", { exact: true })).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "archive/year", exact: true }))
+    .not.toBeInTheDocument();
 });

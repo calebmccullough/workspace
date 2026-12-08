@@ -20,7 +20,9 @@ import { WS_METHODS } from "./rpc.ts";
 
 /** Incremental client enforcement; the server still authorizes every request. */
 export const CLIENT_GUARDED_RPC_SCOPES = {
+  [WS_METHODS.projectsReadWebPageResource]: AuthFilesystemWriteScope,
   [WS_METHODS.projectsCreateFile]: AuthFilesystemWriteScope,
+  [WS_METHODS.projectsSetContextTopic]: AuthFilesystemWriteScope,
   [WS_METHODS.projectsMoveFile]: AuthFilesystemWriteScope,
   [WS_METHODS.providerAuthRemoveMethod]: AuthProvidersManageScope,
   // An MCP sign-in stores a credential for the agent, as an account sign-in does.

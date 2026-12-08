@@ -4,7 +4,7 @@ import { filePreviewKind } from "@t3tools/shared/filePreview";
 import DOMPurify from "dompurify";
 import { T, useGT, useMessages } from "gt-react";
 import { Download, ExternalLink, Feather, FolderInput, FolderOpen } from "lucide-react";
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
 import { useAssetUrlState } from "~/assets/assetUrls";
 import { clientHostEnvironmentAtom } from "~/state/clientHostEnvironment";
 import {
@@ -29,6 +29,9 @@ import { useStableCallback } from "~/hooks/useStableCallback";
 import { isWorkspaceDraft, workspaceDocumentTitle } from "./workspaceDraftIdentity";
 
 const WorkspaceDraftEditor = lazy(() => import("./draft/WorkspaceDraftEditor"));
+
+import { workspaceWebPageIdentity } from "./workspaceWebPageIdentity";
+const WorkspaceSavedPage = lazy(() => import("./WorkspaceSavedPage"));
 
 const LargeTextViewer = lazy(() => import("~/components/files/LargeTextViewer"));
 
@@ -244,6 +247,7 @@ function SourceFile(props: FileProps) {
 type Bucket = "docs" | "sources" | "artifacts";
 export default function WorkspaceFileStage(
   props: FileProps & {
+    readonly headerAction?: ReactNode;
     readonly onMove: (destination: Bucket) => void;
     readonly moveLabels: Record<Bucket, string>;
   },
@@ -260,10 +264,11 @@ export default function WorkspaceFileStage(
     workspaceRoot: props.cwd,
     filePath: props.path,
   };
-  const html = /\.html?$/i.test(props.path);
+  const webPage = workspaceWebPageIdentity(props.path);
+  const html = !webPage && /\.html?$/i.test(props.path);
   const draft = bucket === "docs" && /\.(md|markdown|txt)$/i.test(props.path);
   const name = props.path.split("/").at(-1) || props.path;
-  const title = workspaceDocumentTitle(props.path);
+  const title = webPage?.title ?? workspaceDocumentTitle(props.path);
   const kind = filePreviewKind({ name });
   // Plain text uses a file download grant; the preview decodes those bytes into a table or document.
   const fetchBytes = kind === "text" || kind === "markdown" || kind === "mermaid";
@@ -298,6 +303,7 @@ export default function WorkspaceFileStage(
             {showSource ? gt`Preview` : gt`HTML source`}
           </Button>
         )}
+        {props.headerAction}
         <div ref={setPreviewActions} className="contents" />
         {props.canWrite && (
           <Menu>
@@ -338,7 +344,7 @@ export default function WorkspaceFileStage(
             <FolderOpen />
           </Button>
         )}
-        {download && (draft || html || unknown || linkedSource) && (
+        {download && (draft || html || webPage || unknown || linkedSource) && (
           <Button
             size="icon-xs"
             variant="ghost"
@@ -349,7 +355,11 @@ export default function WorkspaceFileStage(
           </Button>
         )}
       </header>
-      {unknown || linkedSource ? (
+      {webPage ? (
+        <Suspense fallback={<FileSurfaceLoading />}>
+          <WorkspaceSavedPage {...props} />
+        </Suspense>
+      ) : unknown || linkedSource ? (
         <SourceFile {...props} />
       ) : draft || html ? (
         <TextDocument {...props} html={html} showSource={showSource} />

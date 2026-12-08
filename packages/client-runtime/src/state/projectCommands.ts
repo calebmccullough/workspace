@@ -240,9 +240,17 @@ export function createProjectEnvironmentAtoms<R, E>(
       scheduler: projectScheduler,
       concurrency: { mode: "serial", key: ({ environmentId }) => environmentId },
     }),
+    setContextTopic: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:projects:set-context-topic",
+      tag: WS_METHODS.projectsSetContextTopic,
+    }),
     moveFile: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:projects:move-file",
       tag: WS_METHODS.projectsMoveFile,
+    }),
+    readWebPageResource: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:projects:read-web-page-resource",
+      tag: WS_METHODS.projectsReadWebPageResource,
     }),
     createFile: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:projects:create-file",

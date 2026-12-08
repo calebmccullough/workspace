@@ -14,12 +14,24 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { FolderOpen, MessageSquare, MoreHorizontal, Plus } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft, FolderOpen, MessageSquare, MoreHorizontal, Plus } from "lucide-react";
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { useEnvironment, usePrimaryEnvironmentId } from "~/state/environments";
 import { useProject, useVisibleThreadShells } from "~/state/entities";
 import { useEnvironmentScope } from "~/state/session";
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
+import { useResizableWidth } from "~/hooks/useResizableWidth";
+import { WorkspaceColumnResize } from "./WorkspaceColumnResize";
+import { observeResize } from "~/lib/observeResize";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
+import { WorkspaceAgentHeader } from "./WorkspaceAgentHeader";
 import { isElectron } from "~/env";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { Button } from "../ui/button";
@@ -89,7 +101,18 @@ export function WorkspaceThreadFrame({
   const closePath = useWorkspacePanel((s) => s.closeTab);
   const toggleSplit = useWorkspacePanel((s) => s.toggleSplit);
   const writing = !!tabs.draftPath && (tabs.split || isWorkspaceDraft(tabs.selectedPath ?? ""));
-  const [writingChatOpen, setWritingChatOpen] = useState(false);
+  const wide = useMediaQuery("lg");
+  const [agentChoice, setAgentChoice] = useState<boolean | null>(null);
+  const agentOpen = agentChoice ?? wide;
+  const [frameWidth, setFrameWidth] = useState(1440);
+  const agentMax = Math.min(620, Math.max(280, frameWidth - 600));
+  const agentPanel = useResizableWidth({
+    storageKey: "workspace.project.agentWidth",
+    minWidth: 280,
+    maxWidth: agentMax,
+    defaultWidth: Math.max(296, Math.min(384, Math.round(frameWidth * 0.21))),
+    edge: "left",
+  });
   useWorkspaceFileHost(environmentId, threadId, key, cwd, folder, background);
   const show = useWorkspacePanel((s) => s.show);
   const files =
@@ -133,8 +156,25 @@ export function WorkspaceThreadFrame({
       {details && (
         <WorkspacePageHeader
           electron={isElectron}
-          className="border-b border-border bg-background pr-24 sm:pr-28"
+          className={
+            files
+              ? "gap-2 border-b bg-background pe-3 text-xs [--workspace-topbar-height:44px]"
+              : "border-b border-border bg-background pr-24 sm:pr-28"
+          }
         >
+          {files && (
+            <Button
+              size="xs"
+              variant="ghost-muted"
+              onClick={() => {
+                show(null);
+                void navigate({ to: "/" });
+              }}
+            >
+              <ArrowLeft />
+              {gt`Home`}
+            </Button>
+          )}
           <div className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
             <span className="hidden truncate text-muted-foreground sm:block">
               {project.isScratch ? gt`Quick Chats` : info.name}
@@ -190,31 +230,26 @@ export function WorkspaceThreadFrame({
               </Button>
             </>
           )}
-          {files && writing && (
+          {files && (
             <Button
-              className="hidden lg:inline-flex"
               size="sm"
-              variant={writingChatOpen ? "outline" : "ghost"}
-              aria-pressed={writingChatOpen}
-              onClick={() => setWritingChatOpen(!writingChatOpen)}
+              variant={agentOpen ? "secondary" : "ghost"}
+              aria-pressed={agentOpen}
+              onClick={() => setAgentChoice(!agentOpen)}
             >
               <MessageSquare />
               {gt`Agent`}
             </Button>
           )}
-          {cwd && (
-            <Button
-              size="sm"
-              variant={files ? "outline" : "default"}
-              onClick={() => show(files ? null : key)}
-            >
-              {files ? <MessageSquare /> : <FolderOpen />}
-              {files ? gt`Back to chat` : gt`Project & Files`}
+          {!files && cwd && (
+            <Button size="sm" onClick={() => show(key)}>
+              <FolderOpen />
+              {gt`Project & Files`}
             </Button>
           )}
         </WorkspacePageHeader>
       )}
-      {details && !project.isScratch && (!files || !writing || writingChatOpen) && (
+      {details && !project.isScratch && !files && (
         <div className="flex min-h-8 shrink-0 items-center gap-1.5 border-b border-border px-3">
           <Select
             value={threadId ?? ""}
@@ -257,9 +292,17 @@ export function WorkspaceThreadFrame({
           )}
         </div>
       )}
-      <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+      <div
+        className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden"
+        ref={(node) => {
+          if (!files || !node) return;
+          const measure = () => setFrameWidth(node.clientWidth);
+          measure();
+          return observeResize(node, measure);
+        }}
+      >
         {files && (
-          <div className="flex min-h-0 min-w-0 flex-1 border-r border-border">
+          <div className="flex min-h-0 min-w-0 flex-1">
             <WorkspaceProjectFiles
               key={key}
               cwd={cwd}
@@ -269,29 +312,60 @@ export function WorkspaceThreadFrame({
               onSelectPath={(path) => selectPath(folder, path)}
               onClosePath={(path) => closePath(folder, path)}
               environmentId={project.environmentId}
-              projectName={project.isScratch ? (active?.title ?? project.title) : project.title}
               journalism={info.journalism}
               revision={active?.latestRun?.completedAt ?? null}
+              navigatorFooter={
+                environmentId === primary ? <WorkspaceReview projectId={project.id} /> : null
+              }
             />
           </div>
         )}
         <div
+          style={
+            files && wide
+              ? ({ "--resizable-width": agentPanel.width + "px" } as CSSProperties)
+              : undefined
+          }
           className={
             files
-              ? writing && !writingChatOpen
-                ? "hidden"
-                : "hidden min-h-0 w-[clamp(22.8rem,26vw,25rem)] shrink-0 flex-col lg:flex"
+              ? agentOpen
+                ? "absolute inset-y-0 right-0 z-20 flex w-[min(100%,22rem)] min-w-0 flex-col border-l bg-background shadow-lg lg:relative lg:z-auto lg:w-(--resizable-width) lg:shrink-0 lg:shadow-none [&_[data-chat-header]]:hidden [&_[data-workspace-titlebar-controls]]:hidden"
+                : "hidden"
               : "flex min-h-0 min-w-0 flex-1 flex-col"
           }
         >
+          {files && agentOpen && wide && (
+            <WorkspaceColumnResize
+              panel={agentPanel}
+              edge="left"
+              min={280}
+              max={agentMax}
+              label={gt`Resize agent panel`}
+            />
+          )}
+          {files && agentOpen && (
+            <WorkspaceAgentHeader
+              phase={env?.connection.phase ?? "offline"}
+              threads={threads}
+              main={main ?? null}
+              current={threadId}
+              scratch={!!project.isScratch}
+              onOpen={(id) =>
+                void navigate({
+                  to: "/$environmentId/$threadId",
+                  params: scopeThreadRef(project.environmentId, id),
+                })
+              }
+              onNewSideChat={
+                committed && ref ? () => void openDraft(ref, { envMode: "local" }) : null
+              }
+              onExpand={() => show(null)}
+              onClose={() => setAgentChoice(false)}
+            />
+          )}
           {children}
         </div>
       </div>
-      {files && !writing && project && environmentId === primary && (
-        <div className="max-h-40 shrink-0 overflow-auto border-t border-border">
-          <WorkspaceReview projectId={project.id} />
-        </div>
-      )}
     </>
   );
 }

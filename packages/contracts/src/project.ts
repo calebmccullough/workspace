@@ -290,6 +290,10 @@ export const ProjectEntry = Schema.Struct({
   path: Schema.NonEmptyString,
   kind: ProjectEntryKind,
   ignored: Schema.optional(Schema.Boolean),
+  /** First Markdown heading in a Workspace context listing. */
+  displayTitle: Schema.optionalKey(Schema.String),
+  /** Directory available for explicit browsing, omitted from the recursive scan. */
+  browseOnly: Schema.optionalKey(Schema.Boolean),
 });
 export type ProjectEntry = typeof ProjectEntry.Type;
 
@@ -338,6 +342,7 @@ export const ProjectListEntriesInput = Schema.Struct({
   cwd: TrimmedNonEmptyString,
   directoryPath: Schema.optional(Schema.String),
   workspaceFiles: Schema.optionalKey(Schema.Boolean),
+  workspaceContext: Schema.optionalKey(Schema.Boolean),
 });
 export type ProjectListEntriesInput = typeof ProjectListEntriesInput.Type;
 
@@ -578,6 +583,20 @@ export function projectFileBucket(relativePath: string): ProjectFileBucket | nul
   return "sources";
 }
 
+export const WORKSPACE_CONTEXT_TOPICS_FILE = ".workspace-context-topics.json";
+const ContextTopic = Schema.NonEmptyString.check(Schema.isMaxLength(120));
+export const WorkspaceContextTopics = Schema.Struct({
+  version: Schema.Literal(1),
+  byPath: Schema.Record(Schema.String, ContextTopic),
+});
+
+export const ProjectSetContextTopicInput = Schema.Struct({
+  cwd: TrimmedNonEmptyString,
+  relativePath: Schema.NonEmptyString.check(Schema.isMaxLength(PROJECT_FILE_PATH_MAX_LENGTH)),
+  topic: Schema.NullOr(ContextTopic),
+});
+export type ProjectSetContextTopicInput = typeof ProjectSetContextTopicInput.Type;
+
 export const ProjectMoveFileInput = Schema.Struct({
   cwd: TrimmedNonEmptyString,
   relativePath: Schema.NonEmptyString.check(Schema.isMaxLength(PROJECT_FILE_PATH_MAX_LENGTH)),
@@ -595,6 +614,22 @@ export const ProjectCreateFileInput = Schema.Struct({
   encoding: Schema.optionalKey(Schema.Literal("base64")),
 });
 export type ProjectCreateFileInput = typeof ProjectCreateFileInput.Type;
+
+export const WebPageResourceInput = Schema.Struct({
+  url: Schema.String.check(Schema.isMaxLength(8192)),
+  kind: Schema.Literals(["document", "stylesheet", "image", "font"]),
+});
+export type WebPageResourceInput = typeof WebPageResourceInput.Type;
+export const WebPageResourceResult = Schema.Struct({
+  url: Schema.String,
+  mime: Schema.String,
+  body: Schema.String,
+});
+export type WebPageResourceResult = typeof WebPageResourceResult.Type;
+export class ProjectWebPageError extends Schema.TaggedError<ProjectWebPageError>()(
+  "ProjectWebPageError",
+  { message: Schema.String },
+) {}
 
 export const ProjectWriteFileResult = Schema.Struct({
   relativePath: Schema.NonEmptyString,

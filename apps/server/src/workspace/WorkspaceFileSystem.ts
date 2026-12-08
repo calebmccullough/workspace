@@ -8,11 +8,17 @@ import type {
   FilesystemGetMetadataResult,
   ProjectReadFileInput,
   ProjectReadFileResult,
+  ProjectSetContextTopicInput,
   ProjectMoveFileInput,
   ProjectWriteFileInput,
   ProjectWriteFileResult,
 } from "@t3tools/contracts";
-import { PROJECT_FILE_IMPORT_MAX_BYTES, projectFileBucket } from "@t3tools/contracts";
+import {
+  PROJECT_FILE_IMPORT_MAX_BYTES,
+  projectFileBucket,
+  WorkspaceContextTopics,
+  WORKSPACE_CONTEXT_TOPICS_FILE,
+} from "@t3tools/contracts";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { isNetworkPath } from "@t3tools/shared/path";
@@ -22,6 +28,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as Semaphore from "effect/Semaphore";
 import * as Schema from "effect/Schema";
 
 import { makeIsServerInternalPath } from "../auth/serverInternalPaths.ts";
@@ -32,6 +39,9 @@ import * as WorkspacePaths from "./WorkspacePaths.ts";
 import { fileHeaderMimeType } from "./fileHeaderMimeType.ts";
 import { toHostDrivePath } from "./hostDrivePath.ts";
 
+const topicFile = Schema.fromJsonString(WorkspaceContextTopics, { space: 2 });
+const decodeTopics = Schema.decodeUnknownSync(topicFile);
+const encodeTopics = Schema.encodeSync(topicFile);
 const PROJECT_READ_FILE_MAX_BYTES = 1024 * 1024;
 
 // NTFS reaches .git through trailing dots/spaces, stream suffixes and GIT~1; compare uppercased names.
@@ -135,6 +145,14 @@ export class WorkspaceFileSystem extends Context.Service<
     ) => Effect.Effect<
       ProjectReadFileResult,
       WorkspaceFileSystemError | WorkspacePaths.WorkspacePathOutsideRootError
+    >;
+    readonly setContextTopic: (
+      input: ProjectSetContextTopicInput,
+    ) => Effect.Effect<
+      ProjectWriteFileResult,
+      | WorkspaceFileSystemError
+      | WorkspacePaths.WorkspacePathOutsideRootError
+      | KnownWorkspaces.UnknownWorkspaceError
     >;
     readonly moveFile: (
       input: ProjectMoveFileInput,
@@ -693,6 +711,74 @@ export const make = Effect.gen(function* () {
     return { relativePath: target.relativePath };
   });
 
+  // Each assignment changes one entry. Serialize read/modify/write across connected clients.
+  const topicWrites = yield* Semaphore.make(1);
+  const setContextTopic: WorkspaceFileSystem["Service"]["setContextTopic"] = Effect.fn(
+    "WorkspaceFileSystem.setContextTopic",
+  )(function* (input) {
+    yield* knownWorkspaces.assertContains(input.cwd);
+    const metadata = { cwd: input.cwd, relativePath: WORKSPACE_CONTEXT_TOPICS_FILE };
+    const { realTargetPath } = yield* resolveWriteTarget(metadata);
+    yield* topicWrites.withPermits(1)(
+      Effect.tryPromise({
+        try: async () => {
+          const root = await NodeFSP.realpath(input.cwd);
+          if (
+            path.join(root, metadata.relativePath) !== realTargetPath ||
+            projectFileBucket(input.relativePath) !== "sources"
+          )
+            throw new Error("Invalid context assignment.");
+          const entries = new Map<string, string>();
+          let handle: NodeFSP.FileHandle | undefined;
+          try {
+            handle = await NodeFSP.open(
+              realTargetPath,
+              NodeFS.constants.O_RDONLY |
+                (NodeFS.constants.O_NONBLOCK ?? 0) |
+                (NodeFS.constants.O_NOFOLLOW ?? 0),
+            );
+            const stat = await handle.stat();
+            if (!stat.isFile() || stat.size > PROJECT_READ_FILE_MAX_BYTES)
+              throw new Error("Invalid context metadata.");
+            const current = decodeTopics(await handle.readFile("utf8"));
+            for (const [key, value] of Object.entries(current.byPath)) entries.set(key, value);
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+          } finally {
+            await handle?.close();
+          }
+          if (input.topic === null) entries.delete(input.relativePath);
+          else {
+            const name = input.topic.trim();
+            if (!name || /[\p{Cc}]/u.test(name)) throw new Error("Invalid topic name.");
+            entries.set(input.relativePath, name);
+          }
+          const contents = encodeTopics({ version: 1, byPath: Object.fromEntries(entries) }) + "\n";
+          if (Buffer.byteLength(contents) > PROJECT_READ_FILE_MAX_BYTES)
+            throw new Error("Context metadata is full.");
+          const dir = await NodeFSP.mkdtemp(path.join(root, ".workspace-topics-"));
+          try {
+            const staged = path.join(dir, "topics");
+            await NodeFSP.writeFile(staged, contents, { mode: 0o600 });
+            await NodeFSP.rename(staged, realTargetPath);
+          } finally {
+            await NodeFSP.rm(dir, { recursive: true, force: true });
+          }
+        },
+        catch: (cause) =>
+          new WorkspaceFileSystemOperationError({
+            workspaceRoot: input.cwd,
+            relativePath: metadata.relativePath,
+            resolvedPath: realTargetPath,
+            operationPath: realTargetPath,
+            operation: "write-file",
+            cause,
+          }),
+      }),
+    );
+    return { relativePath: metadata.relativePath };
+  });
+
   const moveFile: WorkspaceFileSystem["Service"]["moveFile"] = Effect.fn(
     "WorkspaceFileSystem.moveFile",
   )(function* (input) {
@@ -747,7 +833,7 @@ export const make = Effect.gen(function* () {
     return { relativePath };
   });
 
-  return WorkspaceFileSystem.of({ getMetadata, readFile, writeFile, moveFile });
+  return WorkspaceFileSystem.of({ getMetadata, readFile, writeFile, moveFile, setContextTopic });
 });
 
 export const layer = Layer.effect(WorkspaceFileSystem, make);

@@ -1,3 +1,4 @@
+import { WORKSPACE_CONTEXT_TOPICS_FILE } from "@t3tools/contracts";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { msg } from "gt-react";
@@ -62,6 +63,7 @@ function getProjectEntriesQueryAtom(
   cwd: string,
   directoryPath?: string,
   workspaceFiles?: boolean,
+  workspaceContext?: boolean,
 ) {
   return projectEnvironment.listEntries({
     environmentId,
@@ -69,6 +71,7 @@ function getProjectEntriesQueryAtom(
       cwd,
       ...(directoryPath !== undefined ? { directoryPath } : {}),
       ...(workspaceFiles ? { workspaceFiles: true } : {}),
+      ...(workspaceContext ? { workspaceContext: true } : {}),
     },
   });
 }
@@ -83,7 +86,9 @@ export function getProjectFileQueryAtom(
     input: {
       cwd,
       relativePath: relativePath ?? EMPTY_PROJECT_FILE_PATH,
-      ...(relativePath === T3_PROJECT_FILE_NAME ? { allowMissing: true } : {}),
+      ...(relativePath === T3_PROJECT_FILE_NAME || relativePath === WORKSPACE_CONTEXT_TOPICS_FILE
+        ? { allowMissing: true }
+        : {}),
     },
   });
 }
@@ -197,13 +202,23 @@ export function useProjectEntriesQuery(
   directoryPath?: string,
   revision?: string | null,
   resolve: MessageResolver = m,
-  options: { readonly workspaceFiles?: boolean; readonly enabled?: boolean } = {},
+  options: {
+    readonly workspaceFiles?: boolean;
+    readonly workspaceContext?: boolean;
+    readonly enabled?: boolean;
+  } = {},
 ): ProjectQueryState<ProjectListEntriesResult> {
   const fileAccess = useFilesystemReadAccess(environmentId, resolve);
   const { canReadFiles } = fileAccess;
   const enabled = canReadFiles && options.enabled !== false;
   const atom = enabled
-    ? getProjectEntriesQueryAtom(environmentId, cwd, directoryPath, options.workspaceFiles)
+    ? getProjectEntriesQueryAtom(
+        environmentId,
+        cwd,
+        directoryPath,
+        options.workspaceFiles,
+        options.workspaceContext,
+      )
     : EMPTY_PROJECT_ENTRIES_QUERY_ATOM;
   const result = useAtomValue(revisionedQuery(atom, enabled ? revision : undefined));
   const refreshAtom = useAtomRefresh(atom);
