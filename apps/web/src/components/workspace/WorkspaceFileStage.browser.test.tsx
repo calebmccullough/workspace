@@ -1,4 +1,6 @@
 import { EnvironmentId, type AssetResource } from "@t3tools/contracts";
+import type { ReactNode } from "react";
+import { getSyntaxHighlighterPromise } from "~/lib/syntaxHighlighting";
 import { expect, it, vi } from "vite-plus/test";
 import { render } from "../../../test/render";
 import WorkspaceFileStage from "./WorkspaceFileStage";
@@ -27,6 +29,11 @@ vi.mock(import("~/components/files/useFileDownload"), () => ({
 vi.mock(import("~/components/files/projectFilesQueryState"), async (original) => ({
   ...(await original()),
   useProjectFileQuery: readProjectFile,
+}));
+
+// Keep the real source renderer while avoiding a cold highlighter worker pool in the test browser.
+vi.mock(import("~/components/DiffWorkerPoolProvider"), () => ({
+  DiffWorkerPoolProvider: ({ children }: { children?: ReactNode }) => <>{children}</>,
 }));
 
 const cwd = "/work/promoted-chat";
@@ -88,6 +95,7 @@ it("opens both sheets of a legacy Excel file in the project reader", async () =>
 });
 
 it("reveals the requested Markdown line and restores the document when opened normally", async () => {
+  await getSyntaxHighlighterPromise("markdown");
   const path = "archive/report.md";
   const contents = Array.from({ length: 150 }, (_, i) =>
     i === 0 ? "# Archive report" : `Line ${i + 1}`,
