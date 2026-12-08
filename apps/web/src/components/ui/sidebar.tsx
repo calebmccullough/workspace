@@ -205,6 +205,7 @@ function createSidebarOpenStore(defaultOpen: boolean, storageKey: string | undef
 
 function SidebarProvider({
   defaultOpen = true,
+  useCollapsedNavigation = false,
   storageKey,
   className,
   style,
@@ -212,10 +213,13 @@ function SidebarProvider({
   ...props
 }: React.ComponentProps<"div"> & {
   defaultOpen?: boolean;
+  useCollapsedNavigation?: boolean;
   storageKey?: string;
 }) {
   const isMobile = useMediaQuery(SIDEBAR_MOBILE_QUERY);
-  const [store] = React.useState(() => createSidebarOpenStore(defaultOpen, storageKey));
+  const [navigationStore] = React.useState(() => createSidebarOpenStore(defaultOpen, storageKey));
+  const [collapsedNavigationStore] = React.useState(() => createSidebarOpenStore(false, undefined));
+  const store = useCollapsedNavigation ? collapsedNavigationStore : navigationStore;
   const { open, openMobile } = React.useSyncExternalStore(
     store.subscribe,
     store.getSnapshot,

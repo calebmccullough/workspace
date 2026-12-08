@@ -47,6 +47,7 @@ export type FilePreviewKind =
   | "archive"
   | "sqlite"
   | "docx"
+  | "xls"
   | "xlsx"
   | "pptx"
   | "odt"
@@ -101,7 +102,7 @@ export function filePreviewKind(
     if (media?.startsWith("video/")) return "video";
     if (audioMimeTypeFromExtension(extension) !== null) return "audio";
     if (
-      /^\.(txt|log|json|jsonc|jsonl|ndjson|yaml|yml|toml|ini|conf|config|env|csv|tsv|xml|css|scss|sass|less|js|jsx|mjs|cjs|ts|tsx|mts|cts|py|pyi|rb|go|rs|swift|kt|kts|java|c|h|cc|cpp|hpp|cs|php|sh|bash|zsh|fish|sql|graphql|gql|vue|svelte|r|lua|ex|exs|erl|hs|clj|dart|diff|patch|lock|properties|gradle)$/.test(
+      /^\.(txt|rst|eml|ics|vtt|srt|log|json|jsonc|jsonl|ndjson|yaml|yml|toml|ini|conf|config|env|csv|tsv|xml|css|scss|sass|less|js|jsx|mjs|cjs|ts|tsx|mts|cts|py|pyi|rb|go|rs|swift|kt|kts|java|c|h|cc|cpp|hpp|cs|php|sh|bash|zsh|fish|sql|graphql|gql|vue|svelte|r|lua|ex|exs|erl|hs|clj|dart|diff|patch|lock|properties|gradle)$/.test(
         extension,
       ) ||
       /^(dockerfile|makefile|gemfile|rakefile|license|readme|\.gitignore|\.gitattributes|\.editorconfig|\.env)(\.|$)/i.test(
@@ -114,7 +115,7 @@ export function filePreviewKind(
     mime.startsWith("text/") ||
     (extension === ".tsx" && mime === "application/x-tiled-tsx") ||
     // Windows labels .csv files as Excel sheets when Excel is installed.
-    (extension === ".csv" && mime === "application/vnd.ms-excel") ||
+    ((extension === ".csv" || extension === ".tsv") && mime === "application/vnd.ms-excel") ||
     /^(application\/(json|.*\+json|xml|.*\+xml|javascript|x-javascript|yaml|x-yaml|toml|sql|typescript|x-shellscript|x-ruby|x-php|x-perl|x-awk|x-csh|x-fishscript|vnd\.dart))$/.test(
       mime,
     )
@@ -166,6 +167,7 @@ export const FILE_TEXT_PREVIEW_MAX_BYTES = 1024 * 1024;
 
 const OFFICE_MIME_TYPES = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xls: "application/vnd.ms-excel",
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   odt: "application/vnd.oasis.opendocument.text",
@@ -183,6 +185,7 @@ export function officePreviewKind(file: {
   readonly mimeType?: string;
 }): OfficePreviewKind | null {
   const mime = file.mimeType?.split(";", 1)[0]?.trim().toLowerCase() ?? "";
+  if (mime === OFFICE_MIME_TYPES.xls && /\.(?:csv|tsv)$/i.test(file.name)) return null;
   if (mime === "text/rtf") return "rtf";
   for (const kind of Object.keys(OFFICE_MIME_TYPES) as OfficePreviewKind[]) {
     if (mime === OFFICE_MIME_TYPES[kind]) return kind;
@@ -190,7 +193,7 @@ export function officePreviewKind(file: {
       (!mime ||
         GENERIC_MIME_TYPES.has(mime) ||
         mime === "text/plain" ||
-        ((kind === "docx" || kind === "xlsx" || kind === "pptx") &&
+        ((kind === "xls" || kind === "docx" || kind === "xlsx" || kind === "pptx") &&
           (mime === "application/x-ole-storage" || mime === "application/cdfv2")) ||
         (kind === "ipynb" && mime === "application/json")) &&
       file.name.toLowerCase().endsWith(`.${kind}`)

@@ -29,6 +29,7 @@ import { isExplicitRelativePath, isNetworkPath, isWindowsAbsolutePath } from "@t
 import { normalizeSearchQuery, PATH_QUERY_PREFIX_PATTERN } from "@t3tools/shared/searchRanking";
 
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
+import { isWorkspaceScaffoldEntry } from "../project/workspaceScaffold.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as WorkspacePaths from "./WorkspacePaths.ts";
 import * as WorkspaceSearchIndex from "./WorkspaceSearchIndex.ts";
@@ -507,6 +508,20 @@ export const make = Effect.gen(function* () {
                     .slice(offset, offset + SYMLINK_RESOLVE_BATCH_SIZE)
                     .map(async (child): Promise<ProjectEntry["kind"] | undefined> => {
                       if (child.name === ".git") return undefined;
+                      if (
+                        input.workspaceFiles &&
+                        (target.relativePath === "" || target.relativePath === "assets")
+                      ) {
+                        const relativePath = target.relativePath
+                          ? `${target.relativePath}/${child.name}`
+                          : child.name;
+                        if (
+                          await isWorkspaceScaffoldEntry(normalizedCwd, relativePath).catch(
+                            () => false,
+                          )
+                        )
+                          return undefined;
+                      }
                       if (child.isDirectory()) return "directory";
                       if (child.isFile()) return "file";
                       return child.isSymbolicLink() ? resolveSymlinkKind(child.name) : undefined;

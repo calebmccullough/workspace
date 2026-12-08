@@ -127,6 +127,7 @@ export function AttachmentFilePreview(props: {
   origin?: string;
   onAttachFile?: AttachPreviewFile | undefined;
   onRemove?: () => void;
+  onDownload?: (() => void) | undefined;
   onClose?: () => void;
   /**
    * Set when a host header already names the file: the preview drops its own breadcrumb row and
@@ -580,7 +581,11 @@ export function AttachmentFilePreview(props: {
           <FolderOpenIcon className="size-3.5" />
         </FileSurfaceAction>
       ) : null}
-      {url ? (
+      {props.onDownload ? (
+        <FileSurfaceAction label={gt`Download file`} onPress={props.onDownload}>
+          <DownloadIcon className="size-3.5" />
+        </FileSurfaceAction>
+      ) : url ? (
         <FileSurfaceAction
           label={saving ? gt`Preparing file…` : gt`Save file`}
           disabled={saving}

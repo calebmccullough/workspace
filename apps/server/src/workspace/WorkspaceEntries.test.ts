@@ -9,6 +9,11 @@ import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import { vi } from "vite-plus/test";
 
+import {
+  namedProjectIconSvg,
+  namedProjectReadme,
+  workspaceFolderGuide,
+} from "../project/workspaceScaffold.ts";
 import * as ServerConfig from "../config.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
@@ -95,6 +100,35 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
   });
 
   describe("list", () => {
+    it.effect(
+      "keeps loose project material and filters only unchanged generated files in the project view",
+      () =>
+        Effect.gen(function* () {
+          const entries = yield* WorkspaceEntries.WorkspaceEntries;
+          const cwd = yield* makeTempDir({});
+          yield* writeTextFile(cwd, "README.md", workspaceFolderGuide + "\n");
+          yield* writeTextFile(cwd, "index.csv", "date,headline");
+          yield* writeTextFile(cwd, "archive/README.md", "Reporting archive");
+          const names = (directoryPath: string, workspaceFiles = true) =>
+            entries
+              .list({ cwd, directoryPath, workspaceFiles })
+              .pipe(Effect.map((result) => result.entries.map((entry) => entry.path).sort()));
+          expect(yield* names("")).toEqual(["archive", "index.csv"]);
+          expect(yield* names("archive")).toEqual(["archive/README.md"]);
+          expect(yield* names("", false)).toContain("README.md");
+          yield* writeTextFile(cwd, "README.md", namedProjectReadme("Fieldwork"));
+          yield* writeTextFile(cwd, "assets/icon.svg", namedProjectIconSvg("Fieldwork"));
+          expect(yield* names("")).toEqual(["archive", "index.csv"]);
+          yield* writeTextFile(cwd, "assets/photo.jpg", "image");
+          expect(yield* names("")).toContain("assets");
+          expect(yield* names("assets")).toEqual(["assets/photo.jpg"]);
+          yield* writeTextFile(cwd, "assets/icon.svg", "<svg/>");
+          expect(yield* names("assets")).toEqual(["assets/icon.svg", "assets/photo.jpg"]);
+          yield* writeTextFile(cwd, "README.md", "My project notes");
+          expect(yield* names("")).toContain("README.md");
+        }),
+    );
+
     it.effect("lists immediate children including ignored and empty directories", () =>
       Effect.gen(function* () {
         const cwd = yield* makeTempDir({ git: true });

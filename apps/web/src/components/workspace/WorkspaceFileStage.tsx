@@ -1,23 +1,33 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
+import { projectFileBucket, type EnvironmentId } from "@t3tools/contracts";
+import { filePreviewKind } from "@t3tools/shared/filePreview";
 import DOMPurify from "dompurify";
 import { T, useGT, useMessages } from "gt-react";
-import { Download, FolderInput } from "lucide-react";
-import { useRef, useState } from "react";
+import { Download, ExternalLink, FolderInput, FolderOpen } from "lucide-react";
+import { lazy, Suspense, useRef, useState } from "react";
+import { useAssetUrlState } from "~/assets/assetUrls";
+import { clientHostEnvironmentAtom } from "~/state/clientHostEnvironment";
 import {
   ComposerPromptEditorTiptap,
   type ComposerPromptEditorHandle,
 } from "~/components/ComposerPromptEditorTiptap";
 import type { ComposerDraftContextRecords } from "~/components/composerContextPresentation";
 import { AttachmentFilePreview } from "~/components/files/AttachmentFilePreview";
+import ReadOnlySourcePreview from "~/components/files/ReadOnlySourcePreview";
+import { useFileLineReveal } from "~/components/files/useFileLineReveal";
 import { changeFileSaveSession, useFileSaveSession } from "~/components/files/fileSaveSessions";
 import {
   setProjectFileQueryData,
   useProjectFileQuery,
 } from "~/components/files/projectFilesQueryState";
 import { useFileDownload } from "~/components/files/useFileDownload";
+import { useFileContextMenu } from "~/fileContextMenu";
+import { FileSurfaceLoading } from "~/components/files/fileSurfaceChrome";
 import { Button } from "~/components/ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { useStableCallback } from "~/hooks/useStableCallback";
+
+const LargeTextViewer = lazy(() => import("~/components/files/LargeTextViewer"));
 
 const emptyContexts: ComposerDraftContextRecords = new Map();
 const noSkills: [] = [];
@@ -29,6 +39,8 @@ interface FileProps {
   readonly path: string;
   readonly revision: string;
   readonly canWrite: boolean;
+  readonly revealLine?: number | null;
+  readonly revealRequestId?: number;
 }
 
 function DraftEditor(props: FileProps & { contents: string; editable: boolean }) {
@@ -138,6 +150,80 @@ function TextDocument(props: FileProps & { html: boolean; showSource: boolean })
   );
 }
 
+function LargeSourceFile(props: FileProps & { byteLength: number }) {
+  const asset = useAssetUrlState(
+    props.environmentId,
+    {
+      _tag: "draft-workspace-file",
+      cwd: props.cwd,
+      path: props.path,
+      disposition: "attachment",
+    },
+    props.revision,
+  );
+  const isLocal = useAtomValue(clientHostEnvironmentAtom(props.environmentId));
+  if (asset._tag === "Failure")
+    return (
+      <p role="alert" className="p-5 text-sm text-destructive">
+        <T>Could not load this file.</T>
+      </p>
+    );
+  if (asset._tag !== "Success") return <FileSurfaceLoading />;
+  return (
+    <Suspense fallback={<FileSurfaceLoading />}>
+      <LargeTextViewer
+        name={props.path}
+        src={asset.url}
+        sizeBytes={props.byteLength}
+        isLocalFile={isLocal}
+        delimiter={null}
+        revealLine={props.revealLine ?? null}
+        revealRequestId={props.revealRequestId ?? 0}
+      />
+    </Suspense>
+  );
+}
+
+function SourceFile(props: FileProps) {
+  const lineReveal = useFileLineReveal(
+    props.path,
+    JSON.stringify([props.environmentId, props.cwd, props.path]),
+    props.revealLine ?? null,
+    props.revealRequestId ?? 0,
+  );
+  const query = useProjectFileQuery(
+    props.environmentId,
+    props.cwd,
+    props.path,
+    true,
+    useMessages(),
+    props.revision,
+  );
+  if (query.data?.truncated)
+    return <LargeSourceFile {...props} byteLength={query.data.byteLength} />;
+  if (query.data)
+    return (
+      <ReadOnlySourcePreview
+        name={props.path}
+        text={query.data.contents}
+        onPostRender={lineReveal("codeView")}
+      />
+    );
+  if (query.readError?.failure === "binary_file")
+    return (
+      <p className="m-auto p-5 text-sm text-muted-foreground">
+        <T>No preview for this file</T>
+      </p>
+    );
+  if (query.error)
+    return (
+      <p role="alert" className="p-5 text-sm text-destructive">
+        {query.error}
+      </p>
+    );
+  return <FileSurfaceLoading />;
+}
+
 type Bucket = "docs" | "sources" | "artifacts";
 export default function WorkspaceFileStage(
   props: FileProps & {
@@ -147,15 +233,28 @@ export default function WorkspaceFileStage(
 ) {
   const gt = useGT();
   const [showSource, setSource] = useState(false);
+  const [previewActions, setPreviewActions] = useState<HTMLDivElement | null>(null);
   const download = useFileDownload(props.environmentId);
+  const bucket = projectFileBucket(props.path);
+  const fileMenu = useFileContextMenu(props.environmentId);
+  const target = {
+    environmentId: props.environmentId,
+    workspaceRoot: props.cwd,
+    filePath: props.path,
+  };
   const html = /\.html?$/i.test(props.path);
-  const draft = props.path.startsWith("docs/") && /\.(md|markdown|txt)$/i.test(props.path);
+  const draft = bucket === "docs" && /\.(md|markdown|txt)$/i.test(props.path);
   const name = props.path.split("/").at(-1) || props.path;
+  const kind = filePreviewKind({ name });
+  // Plain text uses a file download grant; the preview decodes those bytes into a table or document.
+  const fetchBytes = kind === "text" || kind === "markdown" || kind === "mermaid";
+  const unknown = kind === "unsupported";
+  const linkedSource = props.revealLine != null && (fetchBytes || html || unknown);
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
       <header className="flex h-10 shrink-0 items-center gap-1.5 border-b px-3">
         <h3 className="min-w-0 grow truncate text-sm font-medium">{name}</h3>
-        {html && (
+        {html && !linkedSource && (
           <Button
             size="xs"
             variant="ghost"
@@ -165,6 +264,7 @@ export default function WorkspaceFileStage(
             {showSource ? gt`Preview` : gt`HTML source`}
           </Button>
         )}
+        <div ref={setPreviewActions} className="contents" />
         {props.canWrite && (
           <Menu>
             <MenuTrigger
@@ -174,7 +274,7 @@ export default function WorkspaceFileStage(
             </MenuTrigger>
             <MenuPopup align="end">
               {(["docs", "sources", "artifacts"] as const)
-                .filter((key) => !props.path.startsWith(key + "/"))
+                .filter((key) => key !== bucket)
                 .map((key) => (
                   <MenuItem key={key} onClick={() => props.onMove(key)}>
                     {props.moveLabels[key]}
@@ -183,7 +283,28 @@ export default function WorkspaceFileStage(
             </MenuPopup>
           </Menu>
         )}
-        {download && (
+        {unknown && fileMenu.capabilities.canOpenDefault && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => void fileMenu.activate("open", target)}
+          >
+            <ExternalLink />
+            {gt({ context: "verb, opens a file" })`Open`}
+          </Button>
+        )}
+        {fileMenu.capabilities.revealLabel && (
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            aria-label={fileMenu.capabilities.revealLabel}
+            title={fileMenu.capabilities.revealLabel}
+            onClick={() => void fileMenu.activate("reveal-in-folder", target)}
+          >
+            <FolderOpen />
+          </Button>
+        )}
+        {download && (draft || html || unknown || linkedSource) && (
           <Button
             size="icon-xs"
             variant="ghost"
@@ -194,7 +315,9 @@ export default function WorkspaceFileStage(
           </Button>
         )}
       </header>
-      {draft || html ? (
+      {unknown || linkedSource ? (
+        <SourceFile {...props} />
+      ) : draft || html ? (
         <TextDocument {...props} html={html} showSource={showSource} />
       ) : (
         <AttachmentFilePreview
@@ -202,9 +325,16 @@ export default function WorkspaceFileStage(
           name={name}
           mimeType="application/octet-stream"
           sizeBytes={0}
+          actionsTarget={previewActions}
+          onDownload={download ? () => download(props.cwd, props.path) : undefined}
           asset={{
             environmentId: props.environmentId,
-            resource: { _tag: "draft-workspace-file", cwd: props.cwd, path: props.path },
+            resource: {
+              _tag: "draft-workspace-file",
+              cwd: props.cwd,
+              path: props.path,
+              ...(fetchBytes ? { disposition: "attachment" as const } : {}),
+            },
           }}
         />
       )}

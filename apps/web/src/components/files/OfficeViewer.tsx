@@ -330,7 +330,7 @@ function ExtendedOfficeViewer(props: OfficeFileSource & { readonly kind: OfficeP
           </FileSurfaceAction>
         </div>
       ) : null}
-      {props.kind === "ods" && sheet ? (
+      {sheet ? (
         <div
           className="flex min-h-10 shrink-0 flex-wrap items-center gap-x-1 border-b border-border/60 px-3 py-2 text-xs text-muted-foreground tabular-nums"
           role="status"
@@ -371,7 +371,7 @@ function ExtendedOfficeViewer(props: OfficeFileSource & { readonly kind: OfficeP
         <>
           <FileSurfaceNotice>
             {sheet.truncated
-              ? props.kind === "ods"
+              ? props.kind === "ods" || props.kind === "xls"
                 ? gt`Cell values only. Charts, images, and formatting are not shown. Limited to 500 rows and 50 columns.`
                 : gt`Cell values only. Charts, images, and formatting are not shown. Preview limited to 250,000 rows, 1,024 columns, and bounded cell text.`
               : gt`Cell values only. Charts, images, and formatting are not shown.`}

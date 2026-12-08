@@ -274,6 +274,13 @@ export function ThreadRouteView({
           null
         }
         threadId={serverThreadRef?.threadId ?? draftSession?.threadId ?? null}
+        workingDirectory={
+          serverThreadShell?.worktreePath ??
+          unlistedThread?.worktreePath ??
+          draftSession?.worktreePath ??
+          null
+        }
+        background={background}
         committed={target.kind === "server"}
       >
         <BackgroundThreadContext value={background}>

@@ -63,12 +63,72 @@ export function useSaveOrganization() {
   };
 }
 
+interface WorkspaceLineReveal {
+  readonly path: string;
+  readonly line: number;
+  readonly requestId: number;
+}
+
+export interface WorkspaceFileTabs {
+  readonly lines: Readonly<Record<string, WorkspaceLineReveal | null>>;
+  readonly selectedPath: string | null;
+  readonly openPaths: readonly string[];
+  readonly revealDirectory: string | null;
+}
+
+export const emptyWorkspaceTabs: WorkspaceFileTabs = {
+  lines: {},
+  selectedPath: null,
+  openPaths: [],
+  revealDirectory: null,
+};
+
 export const useWorkspacePanel = create<{
   fileProjectKey: string | null;
+  tabs: Record<string, WorkspaceFileTabs>;
   show: (key: string | null) => void;
+  select: (folder: string, path: string | null, directory?: boolean, line?: number | null) => void;
+  closeTab: (folder: string, path: string) => void;
 }>((set) => ({
   fileProjectKey: null,
+  tabs: {},
   show: (fileProjectKey) => set({ fileProjectKey }),
+  select: (folder, path, directory = false, line) =>
+    set((state) => {
+      const tabs = state.tabs[folder] ?? emptyWorkspaceTabs;
+      const next = directory
+        ? { ...tabs, revealDirectory: path }
+        : {
+            lines:
+              path && line !== undefined
+                ? {
+                    ...tabs.lines,
+                    [path]:
+                      line === null
+                        ? null
+                        : { path, line, requestId: (tabs.lines[path]?.requestId ?? 0) + 1 },
+                  }
+                : tabs.lines,
+            selectedPath: path,
+            openPaths:
+              path && !tabs.openPaths.includes(path) ? [...tabs.openPaths, path] : tabs.openPaths,
+            revealDirectory: null,
+          };
+      return { tabs: { ...state.tabs, [folder]: next } };
+    }),
+  closeTab: (folder, path) =>
+    set((state) => {
+      const tabs = state.tabs[folder];
+      if (!tabs || !tabs.openPaths.includes(path)) return state;
+      const index = tabs.openPaths.indexOf(path);
+      const openPaths = tabs.openPaths.filter((open) => open !== path);
+      const selectedPath =
+        tabs.selectedPath === path
+          ? (openPaths[Math.min(index, openPaths.length - 1)] ?? null)
+          : tabs.selectedPath;
+      const { [path]: _closed, ...lines } = tabs.lines;
+      return { tabs: { ...state.tabs, [folder]: { ...tabs, selectedPath, openPaths, lines } } };
+    }),
 }));
 
 export function useOpenWorkspaceProject() {

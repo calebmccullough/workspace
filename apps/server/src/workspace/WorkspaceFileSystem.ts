@@ -12,7 +12,7 @@ import type {
   ProjectWriteFileInput,
   ProjectWriteFileResult,
 } from "@t3tools/contracts";
-import { PROJECT_FILE_IMPORT_MAX_BYTES } from "@t3tools/contracts";
+import { PROJECT_FILE_IMPORT_MAX_BYTES, projectFileBucket } from "@t3tools/contracts";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { isNetworkPath } from "@t3tools/shared/path";
@@ -25,6 +25,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Schema from "effect/Schema";
 
 import { makeIsServerInternalPath } from "../auth/serverInternalPaths.ts";
+import { isWorkspaceScaffoldEntry } from "../project/workspaceScaffold.ts";
 import * as KnownWorkspaces from "./KnownWorkspaces.ts";
 import * as WorkspaceEntries from "./WorkspaceEntries.ts";
 import * as WorkspacePaths from "./WorkspacePaths.ts";
@@ -702,12 +703,11 @@ export const make = Effect.gen(function* () {
     const destination = yield* resolveWriteTarget({ cwd: input.cwd, relativePath });
     yield* Effect.tryPromise({
       try: async () => {
-        const segments = source.relativePath.split(/[\\/]/);
+        const bucket = projectFileBucket(source.relativePath);
         if (
-          segments.length < 2 ||
-          !["docs", "sources", "artifacts"].includes(segments[0] ?? "") ||
-          segments.some((segment) => segment.startsWith(".")) ||
-          segments[0] === input.destination
+          !bucket ||
+          bucket === input.destination ||
+          (await isWorkspaceScaffoldEntry(input.cwd, source.relativePath))
         )
           throw new Error("Select a different project folder.");
         const root = await NodeFSP.realpath(input.cwd);

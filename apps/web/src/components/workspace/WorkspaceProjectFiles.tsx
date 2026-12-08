@@ -2,29 +2,26 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthFilesystemWriteScope,
+  AuthOrchestrationOperateScope,
   PROJECT_FILE_IMPORT_MAX_BYTES,
   type EnvironmentId,
 } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
-import {
-  ChevronDown,
-  ChevronRight,
-  File,
-  FilePenLine,
-  FolderOpen,
-  Plus,
-  RefreshCw,
-  Upload,
-} from "lucide-react";
+import { FilePenLine, FolderOpen, Plus, X, RefreshCw } from "lucide-react";
 import { lazy, Suspense, useRef, useState } from "react";
 import {
   getUnsavedProjectFileQueryData,
   useProjectEntriesQuery,
 } from "~/components/files/projectFilesQueryState";
+import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { readFileAsDataUrl } from "~/lib/imageCompression";
-import { cn } from "~/lib/utils";
+import { cn, getLocalFileManagerName } from "~/lib/utils";
+import { useEnvironment } from "~/state/environments";
+import { shellEnvironment } from "~/state/shell";
+import { useLiveRefresh, LIVE_REFRESH_MIN_INTERVAL_MS } from "~/hooks/useLiveRefresh";
+import { WorkspaceFileBucket } from "./WorkspaceFileTree";
 import { projectEnvironment } from "~/state/projects";
 import { useEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -37,89 +34,6 @@ interface Location {
   readonly environmentId: EnvironmentId;
   readonly cwd: string;
 }
-interface TreeProps extends Location {
-  readonly selected: string | null;
-  readonly onSelect: (path: string) => void;
-  readonly revision: string;
-}
-
-function Directory(props: TreeProps & { path: string }) {
-  const gt = useGT();
-  const [expanded, setExpanded] = useState<string[]>([]);
-  const query = useProjectEntriesQuery(
-    props.environmentId,
-    props.cwd,
-    props.path,
-    props.revision,
-    useMessages(),
-  );
-  if (query.error) return <p className="px-2 text-xs text-destructive">{query.error}</p>;
-  if (!query.data)
-    return (
-      <p className="px-2 text-xs text-muted-foreground">
-        <T>Loading…</T>
-      </p>
-    );
-  const entries = query.data.entries.filter(
-    (entry) => !entry.path.split("/").at(-1)?.startsWith("."),
-  );
-  return entries.length > 0 ? (
-    <ul className="min-w-0 space-y-px">
-      {entries.map((entry) => {
-        const folder = entry.kind === "directory";
-        const open = expanded.includes(entry.path);
-        const name = entry.path.split("/").at(-1);
-        return (
-          <li key={entry.path}>
-            <button
-              type="button"
-              aria-label={entry.path}
-              aria-expanded={folder ? open : undefined}
-              aria-current={!folder && props.selected === entry.path ? "page" : undefined}
-              className={cn(
-                "flex min-h-8 w-full min-w-0 items-center gap-2 rounded px-2 text-left text-sm hover:bg-accent focus-visible:outline-ring",
-                props.selected === entry.path && "bg-accent font-medium text-accent-foreground",
-              )}
-              onClick={() =>
-                folder
-                  ? setExpanded(
-                      open
-                        ? expanded.filter((path) => path !== entry.path)
-                        : [...expanded, entry.path],
-                    )
-                  : props.onSelect(entry.path)
-              }
-            >
-              {folder ? (
-                open ? (
-                  <ChevronDown size={14} />
-                ) : (
-                  <ChevronRight size={14} />
-                )
-              ) : (
-                <File size={14} className="shrink-0 text-muted-foreground" />
-              )}
-              <span className="truncate">{name}</span>
-            </button>
-            {folder && open && (
-              <div className="ml-3 border-l pl-1">
-                <Directory {...props} path={entry.path} />
-              </div>
-            )}
-          </li>
-        );
-      })}
-      {query.data.truncated && (
-        <li className="px-2 text-xs text-muted-foreground">{gt`Folder listing is truncated.`}</li>
-      )}
-    </ul>
-  ) : (
-    <p className="px-2 py-1 text-xs text-muted-foreground">
-      <T>No files yet</T>
-    </p>
-  );
-}
-
 function validFilename(name: string) {
   return !!name.trim() && !name.startsWith(".") && !/[/\\\p{Cc}]/u.test(name) && name.length < 240;
 }
@@ -127,17 +41,44 @@ function validFilename(name: string) {
 export function WorkspaceProjectFiles(
   props: Location & {
     readonly projectName: string;
+    readonly selectedPath: string | null;
+    readonly onSelectPath: (path: string | null) => void;
+    readonly openPaths: ReadonlyArray<string>;
+    readonly onClosePath: (path: string) => void;
+    readonly revealDirectory: string | null;
+    readonly lineReveal: {
+      readonly path: string;
+      readonly line: number;
+      readonly requestId: number;
+    } | null;
     readonly journalism?: boolean;
     readonly revision?: string | null;
   },
 ) {
   const gt = useGT();
   const messages = useMessages();
-  const [selected, select] = useState<string | null>(null);
+  const { selectedPath: selected, onSelectPath: select } = props;
   const [folderVisible, showFolder] = useState(true);
-  const [counter, bump] = useState(0);
-  const revision = JSON.stringify([props.revision, counter]);
-  const root = useProjectEntriesQuery(props.environmentId, props.cwd, "", revision, messages);
+  const [previewVersion, refreshPreview] = useState(0);
+  const [listingVersion, setListingVersion] = useState(Date.now);
+  const revision = JSON.stringify([props.revision, previewVersion]);
+  const treeRevision = JSON.stringify([revision, listingVersion]);
+  useLiveRefresh(() => setListingVersion((v) => v + 1), {
+    key: JSON.stringify(["workspace-folders", props.environmentId, props.cwd]),
+    intervalMs: LIVE_REFRESH_MIN_INTERVAL_MS,
+  });
+  const root = useProjectEntriesQuery(props.environmentId, props.cwd, "", treeRevision, messages, {
+    workspaceFiles: true,
+  });
+  const rootData = root.data;
+  const host = useEnvironment(props.environmentId);
+  const canOpenFolder = useEnvironmentScope(props.environmentId, AuthOrchestrationOperateScope);
+  const openFolder = useAtomCommand(shellEnvironment.openInEditor);
+  const hostPlatform = host?.serverConfig?.environment.platform.os ?? navigator.platform;
+  const fileManagerName = getLocalFileManagerName(
+    hostPlatform === "darwin" ? "Mac" : hostPlatform,
+    messages,
+  );
   const canWrite = useEnvironmentScope(props.environmentId, AuthFilesystemWriteScope);
   const write = useAtomCommand(projectEnvironment.createFile, { reportFailure: false });
   const move = useAtomCommand(projectEnvironment.moveFile, { reportFailure: false });
@@ -164,7 +105,7 @@ export function WorkspaceProjectFiles(
       throw new Error(detail ?? gt`Could not create the file. Check the name and try again.`);
     }
     select(result.value.relativePath);
-    bump((n) => n + 1);
+    setListingVersion((v) => v + 1);
   };
 
   const saveDraft = async () => {
@@ -220,8 +161,9 @@ export function WorkspaceProjectFiles(
           gt`Could not move the file.`,
       );
     } else {
+      props.onClosePath(selected);
       select(result.value.relativePath);
-      bump((n) => n + 1);
+      setListingVersion((v) => v + 1);
     }
     setBusy(false);
   };
@@ -260,7 +202,7 @@ export function WorkspaceProjectFiles(
           size="icon-sm"
           variant="ghost"
           aria-label={gt`Refresh project files`}
-          onClick={() => bump((n) => n + 1)}
+          onClick={() => refreshPreview((v) => v + 1)}
         >
           <RefreshCw />
         </Button>
@@ -269,7 +211,7 @@ export function WorkspaceProjectFiles(
         {folderVisible && (
           <nav
             aria-label={gt`Project folders`}
-            className="max-h-[38%] shrink-0 overflow-y-auto border-b bg-muted/30 p-2 @min-[32rem]:max-h-none @min-[32rem]:w-42 @min-[32rem]:border-r @min-[32rem]:border-b-0 @min-[44rem]:w-52"
+            className="flex max-h-[38%] shrink-0 flex-col overflow-hidden border-b bg-muted/30 @min-[32rem]:max-h-none @min-[32rem]:w-52 @min-[32rem]:border-r @min-[32rem]:border-b-0 @min-[44rem]:w-60 @min-[58rem]:w-70"
           >
             <input
               hidden
@@ -281,100 +223,98 @@ export function WorkspaceProjectFiles(
                 if (file) void importFile(file, importBucket.current);
               }}
             />
-            {directories.map((path) => (
-              <section key={path} className="mb-3">
-                <header className="flex h-8 items-center px-2">
-                  <h3 className="grow text-xs font-semibold text-muted-foreground">
-                    {label[path]}
-                  </h3>
-                  {path === "docs" && canWrite && (
-                    <Button
-                      size="icon-xs"
-                      variant="ghost"
-                      aria-label={gt`New draft`}
-                      disabled={busy}
-                      onClick={() => {
-                        setNewDraft(!newDraft);
-                        setError("");
-                      }}
-                    >
-                      <Plus />
-                    </Button>
-                  )}
-                  {canWrite && (
-                    <Button
-                      size="icon-xs"
-                      variant="ghost"
-                      disabled={busy}
-                      aria-label={importLabels[path]}
-                      onClick={() => {
-                        importBucket.current = path;
-                        importInput.current?.click();
-                      }}
-                    >
-                      <Upload />
-                    </Button>
-                  )}
-                </header>
-                {path === "docs" && newDraft && (
-                  <form
-                    className="mb-2 space-y-2 px-1"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      void saveDraft();
+            <div className="min-h-0 flex-1 overflow-auto">
+              {!root.data && !root.error && (
+                <p className="p-3 text-xs text-muted-foreground">
+                  <T>Loading…</T>
+                </p>
+              )}
+              {rootData &&
+                directories.map((path) => (
+                  <WorkspaceFileBucket
+                    key={path}
+                    bucket={path}
+                    label={label[path]}
+                    root={rootData.entries}
+                    rootTruncated={rootData.truncated}
+                    environmentId={props.environmentId}
+                    cwd={props.cwd}
+                    selected={selected}
+                    revealDirectory={props.revealDirectory}
+                    revision={treeRevision}
+                    onSelect={select}
+                    importLabel={importLabels[path]}
+                    canWrite={canWrite}
+                    busy={busy}
+                    onNewDraft={() => {
+                      setNewDraft(!newDraft);
+                      setError("");
+                    }}
+                    onImport={() => {
+                      importBucket.current = path;
+                      importInput.current?.click();
                     }}
                   >
-                    <Input
-                      autoFocus
-                      size="sm"
-                      aria-label={gt`Draft name`}
-                      placeholder={gt`Draft name`}
-                      value={draftName}
-                      onChange={(event) => setDraftName(event.currentTarget.value)}
-                      maxLength={230}
-                    />
-                    <div className="flex gap-1">
-                      <Button
-                        disabled={busy || !validFilename(draftName.trim())}
-                        size="xs"
-                        type="submit"
+                    {path === "docs" && newDraft && (
+                      <form
+                        className="mb-2 space-y-2 px-1"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          void saveDraft();
+                        }}
                       >
-                        <T>Create draft</T>
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        type="button"
-                        onClick={() => setNewDraft(false)}
-                      >
-                        <T>Cancel</T>
-                      </Button>
-                    </div>
-                  </form>
-                )}
-                {root.data?.entries.some(
-                  (entry) => entry.path === path && entry.kind === "directory",
-                ) ? (
-                  <Directory
-                    {...props}
-                    selected={selected}
-                    onSelect={select}
-                    path={path}
-                    revision={revision}
-                  />
-                ) : (
-                  root.data && (
-                    <p className="px-2 py-1 text-xs text-muted-foreground">
-                      <T>No files yet</T>
-                    </p>
-                  )
-                )}
-              </section>
-            ))}
-            {root.error && (
-              <p role="alert" className="px-2 text-xs text-destructive">
-                {root.error}
-              </p>
+                        <Input
+                          autoFocus
+                          size="sm"
+                          aria-label={gt`Draft name`}
+                          placeholder={gt`Draft name`}
+                          value={draftName}
+                          onChange={(event) => setDraftName(event.currentTarget.value)}
+                          maxLength={230}
+                        />
+                        <div className="flex gap-1">
+                          <Button
+                            disabled={busy || !validFilename(draftName.trim())}
+                            size="xs"
+                            type="submit"
+                          >
+                            <T>Create draft</T>
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            type="button"
+                            onClick={() => setNewDraft(false)}
+                          >
+                            <T>Cancel</T>
+                          </Button>
+                        </div>
+                      </form>
+                    )}
+                  </WorkspaceFileBucket>
+                ))}
+              {root.error && (
+                <p role="alert" className="px-2 text-xs text-destructive">
+                  {root.error}
+                </p>
+              )}
+            </div>
+            {canOpenFolder && host?.serverConfig?.availableEditors.includes("file-manager") && (
+              <div className="shrink-0 border-t px-2 py-1">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  title={props.cwd}
+                  onClick={() =>
+                    void openFolder({
+                      environmentId: props.environmentId,
+                      input: { cwd: props.cwd, editor: "file-manager" },
+                    })
+                  }
+                >
+                  <FolderOpen /> {gt`Open in ${{ fileManager: fileManagerName }}`}
+                </Button>
+              </div>
             )}
           </nav>
         )}
@@ -384,26 +324,97 @@ export function WorkspaceProjectFiles(
               {error}
             </p>
           )}
-          {selected ? (
-            <Suspense
-              fallback={
-                <p className="p-4 text-sm">
-                  <T>Opening file…</T>
-                </p>
-              }
+          {!!props.openPaths.length && (
+            <div
+              role="tablist"
+              aria-label={gt`Project files`}
+              className="flex shrink-0 gap-px overflow-x-auto border-b bg-muted/20"
             >
-              <FileStage
-                key={selected}
-                environmentId={props.environmentId}
-                cwd={props.cwd}
-                path={selected}
-                revision={revision}
-                canWrite={canWrite && !busy}
-                onMove={moveSelected}
-                moveLabels={moveLabels}
-              />
-            </Suspense>
-          ) : (
+              {props.openPaths.map((path) => (
+                <div
+                  key={path}
+                  className={cn(
+                    "flex min-w-0 shrink-0 items-center border-r border-b-2 border-b-transparent",
+                    selected === path && "border-b-primary bg-background",
+                  )}
+                >
+                  <SharedTooltipTrigger
+                    label={path}
+                    variant="path"
+                    render={
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={selected === path}
+                        tabIndex={selected === path ? 0 : -1}
+                        onKeyDown={(event) => {
+                          const index = props.openPaths.indexOf(path);
+                          const last = props.openPaths.length - 1;
+                          const destinations: Record<string, number> = {
+                            ArrowRight: (index + 1) % props.openPaths.length,
+                            ArrowLeft: (index + last) % props.openPaths.length,
+                            Home: 0,
+                            End: last,
+                          };
+                          const next = destinations[event.key];
+                          const pathToOpen = next === undefined ? undefined : props.openPaths[next];
+                          if (next === undefined || !pathToOpen) return;
+                          event.preventDefault();
+                          select(pathToOpen);
+                          const buttons = event.currentTarget
+                            .closest('[role="tablist"]')
+                            ?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+                          buttons?.item(next)?.focus();
+                        }}
+                        className="max-w-44 truncate px-3 py-2 text-sm"
+                        onClick={() => select(path)}
+                      />
+                    }
+                  >
+                    {path.split("/").at(-1)}
+                  </SharedTooltipTrigger>
+                  <button
+                    type="button"
+                    aria-label={gt`Close`}
+                    className="mr-1 rounded p-1 text-muted-foreground hover:bg-accent"
+                    onClick={() => props.onClosePath(path)}
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          {props.openPaths.map((path) => (
+            <div
+              key={path}
+              role="tabpanel"
+              aria-label={path}
+              hidden={path !== selected}
+              className="min-h-0 flex-1 overflow-hidden"
+            >
+              <Suspense
+                fallback={
+                  <p className="p-4 text-sm">
+                    <T>Opening file…</T>
+                  </p>
+                }
+              >
+                <FileStage
+                  environmentId={props.environmentId}
+                  cwd={props.cwd}
+                  path={path}
+                  revealLine={props.lineReveal?.path === path ? props.lineReveal.line : null}
+                  revealRequestId={props.lineReveal?.path === path ? props.lineReveal.requestId : 0}
+                  revision={revision}
+                  canWrite={canWrite && !busy}
+                  onMove={moveSelected}
+                  moveLabels={moveLabels}
+                />
+              </Suspense>
+            </div>
+          ))}
+          {!selected && (
             <div className="m-auto max-w-sm px-5 py-8 text-center">
               <FilePenLine className="mx-auto mb-3 size-6 text-muted-foreground" />
               <h3 className="text-base font-semibold">

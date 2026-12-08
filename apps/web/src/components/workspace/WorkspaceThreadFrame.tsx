@@ -3,6 +3,7 @@ import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import {
   scopedProjectKey,
+  scopedThreadKey,
   scopeProjectRef,
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
@@ -23,10 +24,12 @@ import { isElectron } from "~/env";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { Button } from "../ui/button";
 import { Select, SelectItem, SelectPopup, SelectTrigger } from "../ui/select";
+import { useWorkspaceFileHost } from "./useWorkspaceFileHost";
 import { WorkspaceProjectFiles } from "./WorkspaceProjectFiles";
 import { WorkspaceReview } from "./WorkspaceReview";
 import { openWorkspaceDialog } from "./WorkspaceDialog";
 import {
+  emptyWorkspaceTabs,
   PERSONAL,
   useSaveOrganization,
   useWorkspacePanel,
@@ -39,12 +42,16 @@ export function WorkspaceThreadFrame({
   projectId,
   threadId,
   committed,
+  workingDirectory,
+  background,
   children,
 }: {
   environmentId: EnvironmentId | null;
   projectId: ProjectId | null;
   threadId: ThreadId | null;
   committed: boolean;
+  workingDirectory: string | null;
+  background: boolean;
   children: ReactNode;
 }) {
   const gt = useGT();
@@ -68,10 +75,25 @@ export function WorkspaceThreadFrame({
   const info = workspaceAreas(settings)[area] ?? { name: gt`My workspace`, journalism: false };
   const knownMain = project ? settings?.workspaceMainThreads[project.id] : null;
   const main = knownMain ?? threads[0]?.id;
-  const key = ref ? scopedProjectKey(ref) : null;
+  const key =
+    project?.isScratch && threadId && environmentId
+      ? scopedThreadKey(scopeThreadRef(environmentId, threadId))
+      : ref
+        ? scopedProjectKey(ref)
+        : null;
+  const cwd = workingDirectory ?? (project?.isScratch ? null : (project?.workspaceRoot ?? null));
+  const folder = JSON.stringify([environmentId, cwd]);
+  const tabs = useWorkspacePanel((s) => s.tabs[folder] ?? emptyWorkspaceTabs);
+  const selectPath = useWorkspacePanel((s) => s.select);
+  const closePath = useWorkspacePanel((s) => s.closeTab);
+  useWorkspaceFileHost(environmentId, threadId, key, cwd, folder, background);
   const show = useWorkspacePanel((s) => s.show);
   const files =
-    useWorkspacePanel((s) => s.fileProjectKey) === key && !!key && !!project && !project.isScratch;
+    useWorkspacePanel((s) => s.fileProjectKey) === key &&
+    !!key &&
+    !!project &&
+    !!cwd &&
+    !background;
   const openDraft = useNewThreadHandler();
   const navigate = useNavigate();
   const save = useSaveOrganization();
@@ -162,15 +184,17 @@ export function WorkspaceThreadFrame({
               >
                 <MoreHorizontal />
               </Button>
-              <Button
-                size="sm"
-                variant={files ? "outline" : "default"}
-                onClick={() => show(files ? null : key)}
-              >
-                {files ? <MessageSquare /> : <FolderOpen />}
-                {files ? gt`Back to chat` : gt`Project & Files`}
-              </Button>
             </>
+          )}
+          {cwd && (
+            <Button
+              size="sm"
+              variant={files ? "outline" : "default"}
+              onClick={() => show(files ? null : key)}
+            >
+              {files ? <MessageSquare /> : <FolderOpen />}
+              {files ? gt`Back to chat` : gt`Project & Files`}
+            </Button>
           )}
         </WorkspacePageHeader>
       )}
@@ -219,12 +243,18 @@ export function WorkspaceThreadFrame({
       )}
       <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
         {files && (
-          <div className="flex min-h-0 min-w-0 flex-[3] border-r border-border">
+          <div className="flex min-h-0 min-w-0 flex-1 border-r border-border">
             <WorkspaceProjectFiles
               key={key}
-              cwd={project.workspaceRoot}
+              cwd={cwd}
+              selectedPath={tabs.selectedPath}
+              lineReveal={tabs.selectedPath ? (tabs.lines[tabs.selectedPath] ?? null) : null}
+              openPaths={tabs.openPaths}
+              revealDirectory={tabs.revealDirectory}
+              onSelectPath={(path) => selectPath(folder, path)}
+              onClosePath={(path) => closePath(folder, path)}
               environmentId={project.environmentId}
-              projectName={project.title}
+              projectName={project.isScratch ? (active?.title ?? project.title) : project.title}
               journalism={info.journalism}
               revision={active?.latestRun?.completedAt ?? null}
             />
@@ -233,7 +263,7 @@ export function WorkspaceThreadFrame({
         <div
           className={
             files
-              ? "hidden min-h-0 min-w-0 flex-[2] flex-col lg:flex"
+              ? "hidden min-h-0 w-[clamp(22.8rem,26vw,25rem)] shrink-0 flex-col lg:flex"
               : "flex min-h-0 min-w-0 flex-1 flex-col"
           }
         >

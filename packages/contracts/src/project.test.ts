@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { OrchestrationProjectShell } from "./orchestrationProject.ts";
 
-import { ProjectFaviconPath, ReceivedProjectIcon } from "./project.ts";
+import { ProjectFaviconPath, ReceivedProjectIcon, projectFileBucket } from "./project.ts";
 
 const decodeFaviconPath = Schema.decodeUnknownEffect(ProjectFaviconPath);
 
@@ -37,4 +37,34 @@ effectIt.effect("an icon kind from a newer server shows the default icon", () =>
     const broken = yield* Effect.exit(decodeReceivedIcon({ kind: "emoji" }));
     assert.strictEqual(broken._tag, "Failure");
   }),
+);
+
+effectIt(
+  "classifies project entries by their physical paths and defaults loose material to Context",
+  () => {
+    for (const path of [
+      "index.csv",
+      "archive",
+      "archive/notes.md",
+      "assets/map.png",
+      "README.md",
+      "sources/clips/fact.md",
+    ]) {
+      assert.strictEqual(projectFileBucket(path), "sources", path);
+    }
+    assert.strictEqual(projectFileBucket("docs/draft.md"), "docs");
+    assert.strictEqual(projectFileBucket("artifacts/index.html"), "artifacts");
+    for (const path of [
+      "docs",
+      "sources",
+      "artifacts",
+      "inbox",
+      "inbox/pending.md",
+      ".git/config",
+      "draft/.DS_Store",
+      "report/node_modules/pkg.js",
+    ]) {
+      assert.isNull(projectFileBucket(path), path);
+    }
+  },
 );

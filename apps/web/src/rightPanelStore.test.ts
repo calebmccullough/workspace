@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { useClosedViewStore } from "./closedViewStore";
 import {
+  hostProjectFileActions,
   hostRightPanel,
   isPreviewFileSurface,
   migratePersistedRightPanelState,
@@ -28,6 +29,36 @@ beforeEach(() => {
     userActionRevisionByThreadKey: {},
     closeRevisionByThreadKey: {},
   });
+});
+
+it("routes project file actions from the main and its embedded chats to the project viewer", () => {
+  const paths: Array<[string, number | null]> = [];
+  const stopFiles = hostProjectFileActions(refA, (path, line) => {
+    if (path.startsWith("/outside/")) return false;
+    paths.push([path, line]);
+    return true;
+  });
+  const stopSideChat = hostRightPanel(refB, refA);
+  try {
+    const store = useRightPanelStore.getState();
+    store.open(refA, "files");
+    store.openFile(refB, "research/table.csv");
+    expect(paths).toEqual([
+      [".", null],
+      ["research/table.csv", null],
+    ]);
+    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBeNull();
+    store.openFile(refA, "research/script.ts", 42);
+    expect(paths.at(-1)).toEqual(["research/script.ts", 42]);
+    store.openFile(refA, "/outside/material.pdf");
+    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBe("file");
+    store.open(refA, "diff");
+    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBe("diff");
+    expect(paths).toHaveLength(3);
+  } finally {
+    stopSideChat();
+    stopFiles();
+  }
 });
 
 async function reloadRightPanelStore() {

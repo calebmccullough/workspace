@@ -15,6 +15,7 @@ import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as KnownWorkspaces from "./KnownWorkspaces.ts";
 import * as WorkspaceEntries from "./WorkspaceEntries.ts";
+import { workspaceFolderGuide } from "../project/workspaceScaffold.ts";
 import * as WorkspaceFileSystem from "./WorkspaceFileSystem.ts";
 import * as WorkspacePaths from "./WorkspacePaths.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -425,6 +426,50 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
         expect(Array.from(yield* fs.readFile(path.join(cwd, relativePath)))).toEqual([0, 255, 1]);
         expect(yield* fs.readDirectory(path.join(cwd, "sources"))).toEqual(["input.bin"]);
       }),
+    );
+
+    it.effect(
+      "moves loose and nested Context files by their actual paths and protects managed files",
+      () =>
+        Effect.gen(function* () {
+          const service = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const cwd = yield* makeTempDir;
+          yield* writeTextFile(cwd, "loose.csv", "date,headline");
+          yield* writeTextFile(cwd, "archive/README.md", "archive guide");
+          yield* writeTextFile(cwd, "README.md", workspaceFolderGuide + "\n");
+          yield* writeTextFile(cwd, "inbox/pending.md", "unreviewed");
+          yield* writeTextFile(cwd, ".private.md", "hidden");
+          for (const relativePath of ["README.md", ".private.md", "inbox/pending.md"]) {
+            yield* service.moveFile({ cwd, relativePath, destination: "docs" }).pipe(Effect.flip);
+            expect(yield* fs.exists(path.join(cwd, relativePath))).toBe(true);
+          }
+          for (const relativePath of ["loose.csv", "archive/README.md"]) {
+            const moved = yield* service.moveFile({ cwd, relativePath, destination: "docs" });
+            expect(moved.relativePath).toBe("docs/" + path.basename(relativePath));
+            expect(yield* fs.exists(path.join(cwd, relativePath))).toBe(false);
+            expect(yield* fs.exists(path.join(cwd, moved.relativePath))).toBe(true);
+          }
+        }),
+    );
+
+    it.effect.skipIf(!symlinksSupported)(
+      "preserves linked loose Context files on a rejected move",
+      () =>
+        Effect.gen(function* () {
+          const service = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const cwd = yield* makeTempDir;
+          yield* writeTextFile(cwd, "original.md", "unchanged");
+          yield* fs.symlink(path.join(cwd, "original.md"), path.join(cwd, "link.md"));
+          yield* service
+            .moveFile({ cwd, relativePath: "link.md", destination: "docs" })
+            .pipe(Effect.flip);
+          expect(yield* fs.readFileString(path.join(cwd, "link.md"))).toBe("unchanged");
+          expect(yield* fs.exists(path.join(cwd, "docs/link.md"))).toBe(false);
+        }),
     );
 
     it.effect("moves files between project folders and keeps both originals on a collision", () =>

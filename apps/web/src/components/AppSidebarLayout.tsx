@@ -42,6 +42,7 @@ import {
 import { BackgroundThreadAnnouncer } from "./BackgroundThreadAnnouncer";
 import { HistorySwipeNavigation } from "./HistorySwipeNavigation";
 import ThreadSidebar from "./Sidebar";
+import { useWorkspacePanel } from "./workspace/workspaceOrganization";
 import { WorkspaceSidebar } from "./workspace/WorkspaceSidebar";
 import { WorkspaceDialogHost } from "./workspace/WorkspaceDialog";
 import { Button } from "./ui/button";
@@ -431,6 +432,13 @@ export function AppSidebarLayout({
 }) {
   const gt = useGT();
   const [nativeThreads, setNativeThreads] = useState(false);
+  const projectFilesOpen = useWorkspacePanel((state) => state.fileProjectKey !== null);
+  const isConversationRoute = useMatches({
+    select: (matches) => {
+      const route = matches.at(-1)?.routeId;
+      return route === "/_chat/$environmentId/$threadId" || route === "/_chat/draft/$draftId";
+    },
+  });
   const sidebarArea = workspaceAreaProps("sidebar", 0, gt`Threads`);
   const [sidebarRouteReveal] = useState<SidebarRouteReveal>(() => ({
     observedKey: null,
@@ -483,6 +491,7 @@ export function AppSidebarLayout({
         className="h-dvh! min-h-0!"
         data-panel-animations={routePanelAnimationsActive ? "true" : "false"}
         storageKey="chat_thread_sidebar_open"
+        useCollapsedNavigation={projectFilesOpen && isConversationRoute}
         style={sidebarProviderStyle}
       >
         {showSidebar ? (

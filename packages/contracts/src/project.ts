@@ -337,6 +337,7 @@ export type ProjectSearchContentsResult = typeof ProjectSearchContentsResult.Typ
 export const ProjectListEntriesInput = Schema.Struct({
   cwd: TrimmedNonEmptyString,
   directoryPath: Schema.optional(Schema.String),
+  workspaceFiles: Schema.optionalKey(Schema.Boolean),
 });
 export type ProjectListEntriesInput = typeof ProjectListEntriesInput.Type;
 
@@ -561,10 +562,26 @@ export const ProjectWriteFileInput = Schema.Struct({
 });
 export type ProjectWriteFileInput = typeof ProjectWriteFileInput.Type;
 
+const projectFileFolders = ["docs", "sources", "artifacts"] as const;
+export type ProjectFileBucket = (typeof projectFileFolders)[number];
+
+/** An uncategorized file stays at its original path and belongs to Context. */
+export function projectFileBucket(relativePath: string): ProjectFileBucket | null {
+  const segments = relativePath.split("/");
+  if (segments.some((segment) => !segment || segment.startsWith(".") || segment === "node_modules"))
+    return null;
+  const [root] = segments;
+  if (root === "inbox") return null;
+  for (const bucket of projectFileFolders) {
+    if (root === bucket) return segments.length > 1 ? bucket : null;
+  }
+  return "sources";
+}
+
 export const ProjectMoveFileInput = Schema.Struct({
   cwd: TrimmedNonEmptyString,
   relativePath: Schema.NonEmptyString.check(Schema.isMaxLength(PROJECT_FILE_PATH_MAX_LENGTH)),
-  destination: Schema.Literals(["docs", "sources", "artifacts"]),
+  destination: Schema.Literals(projectFileFolders),
 });
 export type ProjectMoveFileInput = typeof ProjectMoveFileInput.Type;
 

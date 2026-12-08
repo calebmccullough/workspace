@@ -1165,6 +1165,7 @@ function projectFileFailureContext(
   readonly resolvedWorkspaceRoot?: string;
   readonly operation?: ProjectFileOperation;
   readonly operationPath?: string;
+  readonly message?: string;
 } {
   switch (error._tag) {
     case "WorkspacePathOutsideRootError":
@@ -1172,6 +1173,12 @@ function projectFileFailureContext(
       return { failure: "workspace_path_outside_root" };
     case "WorkspaceFileSystemOperationError":
       return {
+        ...(error.operation === "write-file" &&
+        (error.cause as NodeJS.ErrnoException | undefined)?.code === "EEXIST"
+          ? {
+              message: `A file named '${error.operationPath.split(/[\\/]/).at(-1)}' already exists in the destination folder.`,
+            }
+          : {}),
         failure: "operation_failed",
         resolvedPath: error.resolvedPath,
         operation: error.operation,

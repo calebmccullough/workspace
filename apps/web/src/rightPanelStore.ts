@@ -610,6 +610,32 @@ export function rightPanelHostRef(ref: ScopedThreadRef): ScopedThreadRef {
   return panelHosts.get(scopedThreadKey(ref)) ?? ref;
 }
 
+// The project frame hosts native file actions for its mounted thread, just as a parent
+// thread hosts the other panel actions of an embedded side chat.
+type ProjectFileAction = (path: string, line: number | null) => boolean;
+const projectFileHosts = new Map<string, ProjectFileAction>();
+
+export function hostProjectFileActions(ref: ScopedThreadRef, open: ProjectFileAction) {
+  const key = scopedThreadKey(ref);
+  projectFileHosts.set(key, open);
+  return () => {
+    if (projectFileHosts.get(key) === open) projectFileHosts.delete(key);
+  };
+}
+
+function openInProjectFiles(
+  ref: ScopedThreadRef,
+  path: string,
+  line: number | null = null,
+): boolean {
+  const host = rightPanelHostRef(ref);
+  if (!projectFileHosts.get(scopedThreadKey(host))?.(path, line)) return false;
+  const panel = useRightPanelStore.getState();
+  if (selectThreadRightPanelState(panel.byThreadKey, host).isOpen) panel.close(host);
+  else panel.markUserAction(host);
+  return true;
+}
+
 const userAction = (
   state: RightPanelStoreState,
   guestKey: string,
@@ -1011,7 +1037,8 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         });
         return opened;
       },
-      open: (ref, kind) =>
+      open: (ref, kind) => {
+        if (kind === "files" && openInProjectFiles(ref, ".")) return;
         set((state) =>
           userAction(state, scopedThreadKey(ref), (current) => {
             if (kind === "preview") {
@@ -1020,7 +1047,8 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             }
             return upsertSurface(current, singletonSurface(kind));
           }),
-        ),
+        );
+      },
       openDevice: (ref, target, automatic = false) =>
         set((state) =>
           (automatic ? automaticUpdate : userAction)(state, scopedThreadKey(ref), (current) => {
@@ -1200,7 +1228,8 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             ),
           }));
         }),
-      openFile: (ref, requestedPath, line, tabMode = "kept") =>
+      openFile: (ref, requestedPath, line, tabMode = "kept") => {
+        if (openInProjectFiles(ref, requestedPath, normalizeRevealLine(line))) return;
         set((state) =>
           userAction(state, scopedThreadKey(ref), (current) => {
             if (requestedPath === ".") {
@@ -1240,7 +1269,8 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
                     ),
             };
           }),
-        ),
+        );
+      },
       keepFile: (ref, requestedPath) =>
         set((state) => {
           const threadKey = scopedThreadKey(rightPanelHostRef(ref));

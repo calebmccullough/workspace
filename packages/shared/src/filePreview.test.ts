@@ -67,6 +67,7 @@ describe("workspace file previews", () => {
       "docx",
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     ],
+    ["archive/totals.XLS", "xls", "application/vnd.ms-excel"],
     [
       "finance#q4/operating-plan.xlsx",
       "xlsx",
@@ -128,7 +129,9 @@ describe("attachment preview classification", () => {
     ["deploy.sh", "application/x-shellscript", "text"],
     ["App.tsx", "application/x-tiled-tsx", "text"],
     ["report.CSV", "application/vnd.ms-excel", "text"],
-    ["report.xls", "application/vnd.ms-excel", "unsupported"],
+    ["table.tsv", "application/vnd.ms-excel", "text"],
+    ["paper.rst", "application/octet-stream", "text"],
+    ["report.xls", "application/vnd.ms-excel", "xls"],
     ["image.bmp", "application/octet-stream", "image"],
     ["recording.mp3", "", "audio"],
     ["archive.zip", "application/zip", "archive"],

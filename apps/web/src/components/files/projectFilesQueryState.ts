@@ -61,10 +61,15 @@ function getProjectEntriesQueryAtom(
   environmentId: EnvironmentId,
   cwd: string,
   directoryPath?: string,
+  workspaceFiles?: boolean,
 ) {
   return projectEnvironment.listEntries({
     environmentId,
-    input: { cwd, ...(directoryPath !== undefined ? { directoryPath } : {}) },
+    input: {
+      cwd,
+      ...(directoryPath !== undefined ? { directoryPath } : {}),
+      ...(workspaceFiles ? { workspaceFiles: true } : {}),
+    },
   });
 }
 
@@ -192,13 +197,15 @@ export function useProjectEntriesQuery(
   directoryPath?: string,
   revision?: string | null,
   resolve: MessageResolver = m,
+  options: { readonly workspaceFiles?: boolean; readonly enabled?: boolean } = {},
 ): ProjectQueryState<ProjectListEntriesResult> {
   const fileAccess = useFilesystemReadAccess(environmentId, resolve);
   const { canReadFiles } = fileAccess;
-  const atom = canReadFiles
-    ? getProjectEntriesQueryAtom(environmentId, cwd, directoryPath)
+  const enabled = canReadFiles && options.enabled !== false;
+  const atom = enabled
+    ? getProjectEntriesQueryAtom(environmentId, cwd, directoryPath, options.workspaceFiles)
     : EMPTY_PROJECT_ENTRIES_QUERY_ATOM;
-  const result = useAtomValue(revisionedQuery(atom, canReadFiles ? revision : undefined));
+  const result = useAtomValue(revisionedQuery(atom, enabled ? revision : undefined));
   const refreshAtom = useAtomRefresh(atom);
   const refresh = () => refreshAtom();
   return {

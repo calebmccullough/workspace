@@ -16,6 +16,16 @@ let workbook: ParsedOdsWorkbook["sheets"] = [];
 function reply(result: OfficeWorkerResult) {
   self.postMessage(result, { transfer: "bytes" in result ? [result.bytes] : [] });
 }
+function showWorkbook(result: ParsedOdsWorkbook) {
+  workbook = result.sheets;
+  reply({
+    ...result,
+    sheets: result.sheets.map(({ signedNumberColumns: _signedNumberColumns, ...sheet }) => ({
+      ...sheet,
+      rows: sheet.rows.slice(0, PREVIEW_PAGE_ROWS),
+    })),
+  });
+}
 async function handle(input: Exclude<OfficeWorkerRequest, { type: "unlock" }>, password?: string) {
   if (input.type === "epub-page") {
     const book = epub;
@@ -95,20 +105,17 @@ async function handle(input: Exclude<OfficeWorkerRequest, { type: "unlock" }>, p
     reply(input.kind === "ipynb" ? openNotebook(input.bytes) : openRtf(input.bytes));
     return;
   }
+  if (input.kind === "xls") {
+    const { readLegacyWorkbook } = await import("./legacyWorkbook");
+    showWorkbook(await readLegacyWorkbook(input.bytes, password));
+    return;
+  }
   const { archive } = await boundedArchive(input, password);
   const { unlockOpenDocument } = await import("./openDocumentEncryption");
   await unlockOpenDocument(archive, password);
   const result = await openDocument(archive, input.kind);
-  if (result.type === "ods") {
-    workbook = result.sheets;
-    reply({
-      ...result,
-      sheets: result.sheets.map(({ signedNumberColumns: _signedNumberColumns, ...sheet }) => ({
-        ...sheet,
-        rows: sheet.rows.slice(0, PREVIEW_PAGE_ROWS),
-      })),
-    });
-  } else reply(result);
+  if (result.type === "ods") showWorkbook(result);
+  else reply(result);
 }
 const receive = previewUnlock(handle, reply, "parse-failed");
 self.addEventListener("message", (event: MessageEvent<OfficeWorkerRequest>) => {
