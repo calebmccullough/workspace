@@ -1,5 +1,7 @@
 import { EnvironmentId, type AssetResource } from "@t3tools/contracts";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { userEvent } from "vite-plus/test/browser";
+import WorkspaceDraftEditor from "./draft/WorkspaceDraftEditor";
 import { getSyntaxHighlighterPromise } from "~/lib/syntaxHighlighting";
 import { expect, it, vi } from "vite-plus/test";
 import { render } from "../../../test/render";
@@ -124,5 +126,74 @@ it("reveals the requested Markdown line and restores the document when opened no
     await expect.element(screen.getByRole("heading", { name: "Archive report" })).toBeVisible();
   } finally {
     URL.revokeObjectURL(blobUrl);
+  }
+});
+
+it("links selected draft text with Command-K and round-trips untouched Markdown through undo", async () => {
+  const original =
+    "\uFEFF---\r\ntitle: Archive\r\n---\r\n\r\n\r\nArchive notes\r\n\r\n![Plate](plate.jpg)\r\n";
+  const save = vi.fn<(value: string) => void>();
+  function Draft() {
+    const [contents, setContents] = useState(original);
+    return (
+      <WorkspaceDraftEditor
+        contents={contents}
+        editable
+        pending={false}
+        onChange={(value) => {
+          save(value);
+          setContents(value);
+        }}
+      />
+    );
+  }
+  await using screen = await render(<Draft />);
+  const editor = screen.getByRole("textbox", { name: "Draft text" }).element();
+  const select = () => {
+    editor.focus();
+    const paragraph = [...editor.querySelectorAll("p")].find(
+      (p) => p.textContent === "Archive notes",
+    )!;
+    const range = document.createRange();
+    range.selectNodeContents(paragraph);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+  };
+  select();
+  await userEvent.keyboard("{Meta>}k{/Meta}");
+  const url = screen.getByRole("textbox", { name: "URL" });
+  await url.fill("https://example.com/archive");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(screen.getByRole("link", { name: "Archive notes" })).toBeVisible();
+  expect(save).toHaveBeenLastCalledWith(
+    original.replace("Archive notes", "[Archive notes](https://example.com/archive)"),
+  );
+  await screen.getByRole("button", { name: "Undo" }).click();
+  expect(save).toHaveBeenLastCalledWith(original);
+  await screen.getByRole("button", { name: "Redo" }).click();
+  await expect.element(screen.getByRole("link", { name: "Archive notes" })).toBeVisible();
+});
+
+it("writes heading, emphasis, list and quote changes as Markdown", async () => {
+  const save = vi.fn<(value: string) => void>();
+  await using screen = await render(
+    <WorkspaceDraftEditor contents={"First line\n"} editable pending={false} onChange={save} />,
+  );
+  const editor = screen.getByRole("textbox", { name: "Draft text" }).element();
+  for (const [tool, expected] of [
+    ["Bold", "**First line**\n"],
+    ["Italic", "*First line*\n"],
+    ["Heading", "## First line\n"],
+    ["List", "- First line\n"],
+    ["Quote", "> First line\n"],
+  ] as const) {
+    editor.focus();
+    const range = document.createRange();
+    range.selectNodeContents(editor.querySelector("p")!);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+    await screen.getByRole("button", { name: tool, exact: true }).click();
+    expect(save).toHaveBeenLastCalledWith(expected);
+    await screen.getByRole("button", { name: "Undo" }).click();
   }
 });

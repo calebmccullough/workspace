@@ -21,6 +21,7 @@ import {
 import { getLocalStorageItem, removeLocalStorageItem } from "../hooks/useLocalStorage";
 import {
   isRichTextBoldShortcut,
+  isRichTextFormattingShortcut,
   isSidebarToggleShortcut,
   resolveShortcutCommand,
   shortcutLabelForCommand,
@@ -348,12 +349,13 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
         return;
       }
       if (
-        isRichTextBoldShortcut(event, window.getSelection()) &&
         event.target instanceof HTMLElement &&
-        event.target.closest('[data-composer-rich-text="true"]')
+        ((event.target.closest("[data-workspace-draft-editor]") &&
+          isRichTextFormattingShortcut(event)) ||
+          (event.target.closest('[data-composer-rich-text="true"]') &&
+            isRichTextBoldShortcut(event, window.getSelection())))
       ) {
-        // The rich-text composer claims Mod+B only to bold selected text;
-        // the toggle stays available everywhere else.
+        // A draft can toggle bold before typing. The chat composer claims it only for a selection.
         return;
       }
       if (

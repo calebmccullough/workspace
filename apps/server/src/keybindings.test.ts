@@ -208,7 +208,7 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
         configState.keybindings
           .filter((entry) => entry.command === "commandPalette.toggle")
           .map((entry) => entry.shortcut.key),
-        ["k"],
+        ["p"],
       );
     }).pipe(Effect.provide(layerKeybindings())),
   );
@@ -254,6 +254,36 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
             .map((entry) => entry.command),
           ["threadPanel.toggle", "script.custom-panel.run", "script.custom-composer.run"],
         );
+      }).pipe(Effect.provide(layerKeybindings())),
+  );
+
+  it.effect(
+    "migrates the seeded command palette shortcut once and preserves subsequent remaps",
+    () =>
+      Effect.gen(function* () {
+        const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+        const keybindings = yield* Keybindings.Keybindings;
+        const previous = {
+          command: "commandPalette.toggle",
+          key: "mod+k",
+          when: "!terminalFocus",
+        } as const;
+        const next = { ...previous, key: "mod+alt+p" };
+        const readPalette = Effect.map(readKeybindingsConfig(keybindingsConfigPath), (rules) =>
+          rules.filter((rule) => rule.command === previous.command),
+        );
+        yield* writeKeybindingsConfig(
+          keybindingsConfigPath,
+          SharedKeybindings.DEFAULT_KEYBINDINGS.map((rule) =>
+            rule.command === previous.command ? previous : rule,
+          ),
+        );
+        yield* keybindings.syncDefaultKeybindingsOnStartup;
+        assert.deepEqual(yield* readPalette, [next]);
+
+        yield* keybindings.upsertKeybindingRule({ ...previous, replace: next });
+        yield* keybindings.syncDefaultKeybindingsOnStartup;
+        assert.deepEqual(yield* readPalette, [previous]);
       }).pipe(Effect.provide(layerKeybindings())),
   );
 

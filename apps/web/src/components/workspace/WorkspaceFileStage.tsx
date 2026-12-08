@@ -3,7 +3,7 @@ import { projectFileBucket, type EnvironmentId } from "@t3tools/contracts";
 import { filePreviewKind } from "@t3tools/shared/filePreview";
 import DOMPurify from "dompurify";
 import { T, useGT, useMessages } from "gt-react";
-import { Download, ExternalLink, FolderInput, FolderOpen } from "lucide-react";
+import { Download, ExternalLink, Feather, FolderInput, FolderOpen } from "lucide-react";
 import { lazy, Suspense, useRef, useState } from "react";
 import { useAssetUrlState } from "~/assets/assetUrls";
 import { clientHostEnvironmentAtom } from "~/state/clientHostEnvironment";
@@ -26,6 +26,9 @@ import { FileSurfaceLoading } from "~/components/files/fileSurfaceChrome";
 import { Button } from "~/components/ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { useStableCallback } from "~/hooks/useStableCallback";
+import { isWorkspaceDraft, workspaceDocumentTitle } from "./workspaceDraftIdentity";
+
+const WorkspaceDraftEditor = lazy(() => import("./draft/WorkspaceDraftEditor"));
 
 const LargeTextViewer = lazy(() => import("~/components/files/LargeTextViewer"));
 
@@ -39,6 +42,7 @@ interface FileProps {
   readonly path: string;
   readonly revision: string;
   readonly canWrite: boolean;
+  readonly activeDraft?: boolean;
   readonly revealLine?: number | null;
   readonly revealRequestId?: number;
 }
@@ -56,6 +60,19 @@ function DraftEditor(props: FileProps & { contents: string; editable: boolean })
     setProjectFileQueryData(target.environmentId, target.cwd, target.relativePath, text);
     changeFileSaveSession(target, text);
   };
+  if (isWorkspaceDraft(props.path)) {
+    return (
+      <Suspense fallback={<FileSurfaceLoading />}>
+        <WorkspaceDraftEditor
+          contents={props.contents}
+          editable={props.editable}
+          active={props.activeDraft}
+          pending={pending}
+          onChange={change}
+        />
+      </Suspense>
+    );
+  }
   return (
     <div className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto max-w-[48rem] px-5 py-6 sm:px-8">
@@ -71,8 +88,8 @@ function DraftEditor(props: FileProps & { contents: string; editable: boolean })
           cursor={cursor}
           contextRecords={emptyContexts}
           skills={noSkills}
-          richTextEnabled={/\.(md|markdown)$/i.test(props.path)}
-          literalText={!/\.(md|markdown)$/i.test(props.path)}
+          richTextEnabled={false}
+          literalText
           disabled={!props.editable}
           ariaLabel={gt`Draft text`}
           placeholder={gt`Start writing…`}
@@ -233,6 +250,7 @@ export default function WorkspaceFileStage(
 ) {
   const gt = useGT();
   const [showSource, setSource] = useState(false);
+  const [editingLineRequest, setEditingLineRequest] = useState<string | null>(null);
   const [previewActions, setPreviewActions] = useState<HTMLDivElement | null>(null);
   const download = useFileDownload(props.environmentId);
   const bucket = projectFileBucket(props.path);
@@ -245,15 +263,31 @@ export default function WorkspaceFileStage(
   const html = /\.html?$/i.test(props.path);
   const draft = bucket === "docs" && /\.(md|markdown|txt)$/i.test(props.path);
   const name = props.path.split("/").at(-1) || props.path;
+  const title = workspaceDocumentTitle(props.path);
   const kind = filePreviewKind({ name });
   // Plain text uses a file download grant; the preview decodes those bytes into a table or document.
   const fetchBytes = kind === "text" || kind === "markdown" || kind === "mermaid";
   const unknown = kind === "unsupported";
-  const linkedSource = props.revealLine != null && (fetchBytes || html || unknown);
+  const lineRequest =
+    props.revealLine == null
+      ? null
+      : JSON.stringify([props.path, props.revealLine, props.revealRequestId]);
+  const linkedSource =
+    lineRequest !== null && (fetchBytes || html || unknown) && editingLineRequest !== lineRequest;
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
       <header className="flex h-10 shrink-0 items-center gap-1.5 border-b px-3">
-        <h3 className="min-w-0 grow truncate text-sm font-medium">{name}</h3>
+        {isWorkspaceDraft(props.path) && (
+          <Feather aria-hidden="true" size={15} className="shrink-0 text-primary" />
+        )}
+        <h3 className="min-w-0 grow truncate text-sm font-medium">{title}</h3>
+        {isWorkspaceDraft(props.path) && linkedSource && props.canWrite && (
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => setEditingLineRequest(lineRequest)}
+          >{gt`Edit`}</Button>
+        )}
         {html && !linkedSource && (
           <Button
             size="xs"

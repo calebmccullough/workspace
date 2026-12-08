@@ -1,4 +1,4 @@
-import { compileResolvedKeybindingsConfig } from "@t3tools/shared/keybindings";
+import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
@@ -6,12 +6,6 @@ import { render } from "../../test/render";
 import { useCommandPaletteMount, useCommandPaletteStore } from "../commandPaletteStore";
 import { useThemeEditorStore } from "../components/settings/themeEditorStore";
 import { installCommandPaletteCommands } from "./commandPaletteCommands";
-
-const keybindings = compileResolvedKeybindingsConfig([
-  { key: "mod+k", command: "commandPalette.toggle" },
-  { key: "mod+alt+shift+t", command: "themeEditor.toggle" },
-  { key: "mod+u", command: "usage.open" },
-]);
 
 function MountedPalette() {
   useCommandPaletteMount();
@@ -30,15 +24,20 @@ describe("command palette shortcuts", () => {
     await using screen = await render(<MountedPalette />, { router: "/" });
     using commands = new DisposableStack();
     commands.defer(
-      installCommandPaletteCommands(screen.router!, { keybindings: () => keybindings }),
+      installCommandPaletteCommands(screen.router!, {
+        keybindings: () => DEFAULT_RESOLVED_KEYBINDINGS,
+      }),
     );
 
     await userEvent.keyboard("{Control>}k{/Control}");
+    expect(useCommandPaletteStore.getState().open).toBe(false);
+    await userEvent.keyboard("{Control>}{Alt>}p{/Alt}{/Control}");
     expect(useCommandPaletteStore.getState().open).toBe(true);
 
     const repeatEvent = new KeyboardEvent("keydown", {
-      key: "k",
+      key: "p",
       ctrlKey: true,
+      altKey: true,
       repeat: true,
       bubbles: true,
       cancelable: true,

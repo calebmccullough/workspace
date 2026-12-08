@@ -15,7 +15,7 @@ import {
 } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { FolderOpen, MessageSquare, MoreHorizontal, Plus } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { useEnvironment, usePrimaryEnvironmentId } from "~/state/environments";
 import { useProject, useVisibleThreadShells } from "~/state/entities";
 import { useEnvironmentScope } from "~/state/session";
@@ -24,6 +24,7 @@ import { isElectron } from "~/env";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { Button } from "../ui/button";
 import { Select, SelectItem, SelectPopup, SelectTrigger } from "../ui/select";
+import { isWorkspaceDraft } from "./workspaceDraftIdentity";
 import { useWorkspaceFileHost } from "./useWorkspaceFileHost";
 import { WorkspaceProjectFiles } from "./WorkspaceProjectFiles";
 import { WorkspaceReview } from "./WorkspaceReview";
@@ -86,6 +87,9 @@ export function WorkspaceThreadFrame({
   const tabs = useWorkspacePanel((s) => s.tabs[folder] ?? emptyWorkspaceTabs);
   const selectPath = useWorkspacePanel((s) => s.select);
   const closePath = useWorkspacePanel((s) => s.closeTab);
+  const toggleSplit = useWorkspacePanel((s) => s.toggleSplit);
+  const writing = !!tabs.draftPath && (tabs.split || isWorkspaceDraft(tabs.selectedPath ?? ""));
+  const [writingChatOpen, setWritingChatOpen] = useState(false);
   useWorkspaceFileHost(environmentId, threadId, key, cwd, folder, background);
   const show = useWorkspacePanel((s) => s.show);
   const files =
@@ -186,6 +190,18 @@ export function WorkspaceThreadFrame({
               </Button>
             </>
           )}
+          {files && writing && (
+            <Button
+              className="hidden lg:inline-flex"
+              size="sm"
+              variant={writingChatOpen ? "outline" : "ghost"}
+              aria-pressed={writingChatOpen}
+              onClick={() => setWritingChatOpen(!writingChatOpen)}
+            >
+              <MessageSquare />
+              {gt`Agent`}
+            </Button>
+          )}
           {cwd && (
             <Button
               size="sm"
@@ -198,7 +214,7 @@ export function WorkspaceThreadFrame({
           )}
         </WorkspacePageHeader>
       )}
-      {details && !project.isScratch && (
+      {details && !project.isScratch && (!files || !writing || writingChatOpen) && (
         <div className="flex min-h-8 shrink-0 items-center gap-1.5 border-b border-border px-3">
           <Select
             value={threadId ?? ""}
@@ -247,10 +263,9 @@ export function WorkspaceThreadFrame({
             <WorkspaceProjectFiles
               key={key}
               cwd={cwd}
-              selectedPath={tabs.selectedPath}
-              lineReveal={tabs.selectedPath ? (tabs.lines[tabs.selectedPath] ?? null) : null}
-              openPaths={tabs.openPaths}
-              revealDirectory={tabs.revealDirectory}
+              writing={writing}
+              tabs={tabs}
+              onToggleSplit={() => toggleSplit(folder)}
               onSelectPath={(path) => selectPath(folder, path)}
               onClosePath={(path) => closePath(folder, path)}
               environmentId={project.environmentId}
@@ -263,14 +278,16 @@ export function WorkspaceThreadFrame({
         <div
           className={
             files
-              ? "hidden min-h-0 w-[clamp(22.8rem,26vw,25rem)] shrink-0 flex-col lg:flex"
+              ? writing && !writingChatOpen
+                ? "hidden"
+                : "hidden min-h-0 w-[clamp(22.8rem,26vw,25rem)] shrink-0 flex-col lg:flex"
               : "flex min-h-0 min-w-0 flex-1 flex-col"
           }
         >
           {children}
         </div>
       </div>
-      {files && project && environmentId === primary && (
+      {files && !writing && project && environmentId === primary && (
         <div className="max-h-40 shrink-0 overflow-auto border-t border-border">
           <WorkspaceReview projectId={project.id} />
         </div>

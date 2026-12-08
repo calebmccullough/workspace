@@ -104,6 +104,13 @@ function defaultKeybinding(command: KeybindingRule["command"], key: string): Key
   return rule;
 }
 
+const PALETTE_MIGRATION = "commandPalette.toggle:mod+alt+p";
+const OLD_PALETTE_DEFAULT: KeybindingRule = {
+  key: "mod+k",
+  command: "commandPalette.toggle",
+  when: "!terminalFocus",
+};
+
 const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<{
   readonly id: string;
   readonly alongside: KeybindingRule;
@@ -481,15 +488,17 @@ const make = Effect.gen(function* () {
   const syncDefaultKeybindingsOnStartup = upsertSemaphore.withPermits(1)(
     Effect.gen(function* () {
       const appliedMigrationIds = yield* readAppliedMigrationIds;
+      const migratePalette = !appliedMigrationIds.has(PALETTE_MIGRATION);
       const pendingLateDefaults = LATE_DEFAULT_KEYBINDINGS.filter(
         (late) => !appliedMigrationIds.has(late.id),
       );
       const configExists = yield* readConfigExists;
       if (!configExists) {
         yield* writeConfigAtomically(DEFAULT_KEYBINDINGS);
-        if (pendingLateDefaults.length > 0) {
+        if (migratePalette || pendingLateDefaults.length > 0) {
           yield* recordAppliedMigrations([
             ...appliedMigrationIds,
+            PALETTE_MIGRATION,
             ...LATE_DEFAULT_KEYBINDINGS.map((late) => late.id),
           ]);
         }
@@ -509,7 +518,13 @@ const make = Effect.gen(function* () {
         yield* Cache.invalidate(resolvedConfigCache, resolvedConfigCacheKey);
         return;
       }
-      const customConfig = runtimeConfig.keybindings;
+      // Older installs seeded Mod+K on disk. Drop only that exact default, then let
+      // normal backfill respect the user's other palette bindings and shortcut conflicts.
+      const customConfig = migratePalette
+        ? runtimeConfig.keybindings.filter(
+            (entry) => !isSameKeybindingRule(entry, OLD_PALETTE_DEFAULT),
+          )
+        : runtimeConfig.keybindings;
       const existingCommands = new Set(customConfig.map((entry) => entry.command));
       const missingDefaults: KeybindingRule[] = [];
       const shortcutConflictWarnings: Array<{
@@ -583,15 +598,16 @@ const make = Effect.gen(function* () {
           commands: skippedDefaults.map((rule) => rule.command),
         });
       }
-      if (defaultsToAppend.length > 0) {
+      if (defaultsToAppend.length > 0 || customConfig.length !== runtimeConfig.keybindings.length) {
         yield* writeConfigAtomically([...defaultsToAppend, ...customConfig]);
       }
       const settledLateDefaults = pendingLateDefaults.filter(
         (late) => !skippedDefaults.includes(late.rule),
       );
-      if (settledLateDefaults.length > 0) {
+      if (migratePalette || settledLateDefaults.length > 0) {
         yield* recordAppliedMigrations([
           ...appliedMigrationIds,
+          PALETTE_MIGRATION,
           ...settledLateDefaults.map((late) => late.id),
         ]);
       }

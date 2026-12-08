@@ -1,4 +1,5 @@
 import { T, useGT } from "gt-react";
+import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
@@ -16,6 +17,8 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { openCommandPalette } from "~/commandPaletteBus";
+import { shortcutLabelForCommand } from "~/keybindings";
+import { primaryServerKeybindingsAtom } from "~/state/server";
 import { useThreadRouteRef } from "~/hooks/useThreadRouteTarget";
 import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
 import { useProjects, useVisibleThreadShells } from "~/state/entities";
@@ -31,6 +34,9 @@ import {
 
 export function WorkspaceSidebar({ showThreads }: { showThreads: () => void }) {
   const gt = useGT();
+  const searchLabel = gt`Search threads and commands`;
+  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
+  const searchShortcut = shortcutLabelForCommand(keybindings, "commandPalette.toggle");
   const { environments } = useEnvironments();
   const primary = usePrimaryEnvironmentId();
   const projects = useProjects().filter((p) => !p.archivedAt);
@@ -73,7 +79,8 @@ export function WorkspaceSidebar({ showThreads }: { showThreads: () => void }) {
         <Button
           size="icon-sm"
           variant="ghost"
-          aria-label={gt`Search threads and commands`}
+          aria-label={searchLabel}
+          title={searchShortcut ? `${searchLabel} (${searchShortcut})` : searchLabel}
           onClick={() => openCommandPalette()}
         >
           <Search />

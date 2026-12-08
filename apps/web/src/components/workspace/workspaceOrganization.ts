@@ -11,6 +11,7 @@ import type {
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId, ServerSettings, ServerSettingsPatch } from "@t3tools/contracts";
+import { isWorkspaceDraft } from "./workspaceDraftIdentity";
 import { resolveWorkspaceMain } from "./workspaceMain";
 import { useNavigate } from "@tanstack/react-router";
 import { create } from "zustand";
@@ -72,6 +73,9 @@ interface WorkspaceLineReveal {
 export interface WorkspaceFileTabs {
   readonly lines: Readonly<Record<string, WorkspaceLineReveal | null>>;
   readonly selectedPath: string | null;
+  readonly draftPath: string | null;
+  readonly referencePath: string | null;
+  readonly split: boolean;
   readonly openPaths: readonly string[];
   readonly revealDirectory: string | null;
 }
@@ -79,6 +83,9 @@ export interface WorkspaceFileTabs {
 export const emptyWorkspaceTabs: WorkspaceFileTabs = {
   lines: {},
   selectedPath: null,
+  draftPath: null,
+  referencePath: null,
+  split: false,
   openPaths: [],
   revealDirectory: null,
 };
@@ -88,6 +95,7 @@ export const useWorkspacePanel = create<{
   tabs: Record<string, WorkspaceFileTabs>;
   show: (key: string | null) => void;
   select: (folder: string, path: string | null, directory?: boolean, line?: number | null) => void;
+  toggleSplit: (folder: string) => void;
   closeTab: (folder: string, path: string) => void;
 }>((set) => ({
   fileProjectKey: null,
@@ -99,6 +107,8 @@ export const useWorkspacePanel = create<{
       const next = directory
         ? { ...tabs, revealDirectory: path }
         : {
+            ...tabs,
+            ...(path && (isWorkspaceDraft(path) ? { draftPath: path } : { referencePath: path })),
             lines:
               path && line !== undefined
                 ? {
@@ -116,6 +126,21 @@ export const useWorkspacePanel = create<{
           };
       return { tabs: { ...state.tabs, [folder]: next } };
     }),
+  toggleSplit: (folder) =>
+    set((state) => {
+      const tabs = state.tabs[folder];
+      if (!tabs?.draftPath) return state;
+      return {
+        tabs: {
+          ...state.tabs,
+          [folder]: {
+            ...tabs,
+            selectedPath: tabs.draftPath,
+            split: !tabs.split,
+          },
+        },
+      };
+    }),
   closeTab: (folder, path) =>
     set((state) => {
       const tabs = state.tabs[folder];
@@ -126,8 +151,33 @@ export const useWorkspacePanel = create<{
         tabs.selectedPath === path
           ? (openPaths[Math.min(index, openPaths.length - 1)] ?? null)
           : tabs.selectedPath;
+      const draftPath =
+        selectedPath && isWorkspaceDraft(selectedPath)
+          ? selectedPath
+          : path === tabs.draftPath
+            ? (openPaths.findLast(isWorkspaceDraft) ?? null)
+            : tabs.draftPath;
+      const referencePath =
+        selectedPath && !isWorkspaceDraft(selectedPath)
+          ? selectedPath
+          : path === tabs.referencePath
+            ? (openPaths.findLast((open) => !isWorkspaceDraft(open)) ?? null)
+            : tabs.referencePath;
       const { [path]: _closed, ...lines } = tabs.lines;
-      return { tabs: { ...state.tabs, [folder]: { ...tabs, selectedPath, openPaths, lines } } };
+      return {
+        tabs: {
+          ...state.tabs,
+          [folder]: {
+            ...tabs,
+            selectedPath,
+            openPaths,
+            lines,
+            draftPath,
+            referencePath,
+            split: tabs.split && !!draftPath,
+          },
+        },
+      };
     }),
 }));
 

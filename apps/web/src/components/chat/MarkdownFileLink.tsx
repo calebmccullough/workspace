@@ -10,7 +10,8 @@ import {
 import type { ContextMenuSource, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { memo, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useGT } from "gt-react";
-import { FolderIcon } from "lucide-react";
+import { isWorkspaceDraft, workspaceDocumentTitle } from "../workspace/workspaceDraftIdentity";
+import { Feather, FolderIcon } from "lucide-react";
 
 import { contextMenuSourceOf, openContextMenuFromKeyboard } from "../../contextMenuSource";
 import { readLocalApi } from "../../localApi";
@@ -354,6 +355,29 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
     contentKey: `${iconPath}\u0000${targetPath}`,
     variant: "path",
   });
+  const draftPath =
+    !isDirectory && workspaceRelativePath && isWorkspaceDraft(workspaceRelativePath)
+      ? workspaceRelativePath
+      : null;
+  const chipLabel =
+    draftPath && (label === draftPath || label === draftPath.split("/").at(-1))
+      ? workspaceDocumentTitle(draftPath)
+      : label;
+  const chipContent = (
+    <FileTagChipContent
+      icon={
+        isAppBundle ? (
+          <AppBundleIcon environmentId={environmentId} path={iconPath} />
+        ) : draftPath ? (
+          <Feather className="size-3.5" />
+        ) : undefined
+      }
+      path={iconPath}
+      environmentId={environmentId}
+      label={chipLabel}
+      theme={theme}
+    />
+  );
   const chip = hasPrimaryAction ? (
     <ContextChip
       {...nativeDrag}
@@ -383,15 +407,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
       onContextMenu={handleContextMenu}
       onKeyDown={openContextMenuFromKeyboard}
     >
-      <FileTagChipContent
-        icon={
-          isAppBundle ? <AppBundleIcon environmentId={environmentId} path={iconPath} /> : undefined
-        }
-        path={iconPath}
-        environmentId={environmentId}
-        label={label}
-        theme={theme}
-      />
+      {chipContent}
     </ContextChip>
   ) : (
     <ContextChip
@@ -399,7 +415,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
       kind={chipKind}
       dir="ltr"
       render={<button type="button" />}
-      aria-label={gt`File options for ${{ label }}`}
+      aria-label={gt`File options for ${{ label: chipLabel }}`}
       aria-haspopup="menu"
       className={cn(MARKDOWN_FILE_LINK_CLASS_NAME, "select-text")}
       data-markdown-copy={copyMarkdown}
@@ -408,15 +424,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
       onContextMenu={handleContextMenu}
       onKeyDown={openContextMenuFromKeyboard}
     >
-      <FileTagChipContent
-        icon={
-          isAppBundle ? <AppBundleIcon environmentId={environmentId} path={iconPath} /> : undefined
-        }
-        path={iconPath}
-        environmentId={environmentId}
-        label={label}
-        theme={theme}
-      />
+      {chipContent}
     </ContextChip>
   );
   if (sharedTooltip) return withSharedTooltip(chip, sharedTooltip);

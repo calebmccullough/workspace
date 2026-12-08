@@ -1031,7 +1031,7 @@ const INTERACTIONS: Record<InteractionCase, { readonly thread: ThreadName; reado
           steps,
           "palette",
           "open",
-          () => h.page.keyboard.press("ControlOrMeta+k"),
+          () => h.page.keyboard.press("ControlOrMeta+Alt+p"),
           800,
         );
         yield* expectVisible(h, "the command palette input", '[role="dialog"] input');

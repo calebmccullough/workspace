@@ -1,4 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
+import { Feather } from "lucide-react";
+import { isWorkspaceDraft, workspaceDocumentTitle } from "../workspace/workspaceDraftIdentity";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { useState, type ReactNode } from "react";
 
@@ -33,7 +35,9 @@ function HighlightedFuzzyText(props: {
 
   const parts: ReactNode[] = [];
   let cursor = 0;
-  for (const [start, end] of groupMatchRanges(props.indices)) {
+  for (const [start, end] of groupMatchRanges(
+    props.indices.filter((index) => index < props.value.length),
+  )) {
     if (cursor < start) parts.push(props.value.slice(cursor, start));
     parts.push(
       <strong className="font-semibold text-foreground" key={start}>
@@ -106,18 +110,26 @@ function OpenProjectFilePicker(props: ProjectFilePickerProps & { target: ActiveP
     title: (
       <HighlightedFuzzyText
         active={hasMatchedQuery}
-        value={match.name}
+        value={workspaceDocumentTitle(match.path)}
         indices={match.nameMatchIndices}
       />
     ),
     description: (
       <HighlightedFuzzyText
         active={hasMatchedQuery}
-        value={match.path}
+        value={
+          isWorkspaceDraft(match.path)
+            ? match.path.slice(0, match.path.lastIndexOf("/"))
+            : match.path
+        }
         indices={match.pathMatchIndices}
       />
     ),
-    icon: <PierreEntryIcon pathValue={match.path} kind="file" theme={resolvedTheme} />,
+    icon: isWorkspaceDraft(match.path) ? (
+      <Feather className="size-4" />
+    ) : (
+      <PierreEntryIcon pathValue={match.path} kind="file" theme={resolvedTheme} />
+    ),
     run: async () => {
       useRightPanelStore.getState().openFile(target.threadRef, match.path);
     },

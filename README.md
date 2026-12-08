@@ -8,6 +8,8 @@ Open Home to start a Quick Chat. Group projects into workspaces such as **Fact C
 
 The project page has a file navigator, tabbed reader and native chat. Open a file from chat or the navigator to read it there. A file or folder copied into the chat’s working folder appears in **Context**, alongside the contents of `sources/`. Promotion preserves paths, including nested folders. `docs/` holds **Drafts** and `artifacts/` holds **Artifacts**. Changes on disk appear while the navigator is open. **Open in Finder** opens that same folder. Journalism tools use the **Sources** label for Context.
 
+Drafts open in a dedicated writing view with a formatting toolbar, a word count and an optional source beside the draft. The project shows the draft title and a feather icon. Its backing file stays readable Markdown under `docs/`. Use **⌘K** to insert or edit a link and **⌥⌘P** to search commands on macOS.
+
 The reader displays Markdown, tables, office documents, code, text, PDFs, images and media. It can open a file in the host file manager or download the original. HTML artifacts can run locally in a sandbox.
 
 ## Review incoming material
@@ -29,6 +31,6 @@ Any local tool can contribute a UTF-8 text file or a `*.workspace.json` record u
 
 ## Development
 
-Use the Node and pnpm versions pinned in `package.json` and the upstream Vite+ toolchain. Install the locked dependencies with `vp i`. For a separate development profile, use `WORKSPACE_HOME="$HOME/.workspace-dev" vp run dev:desktop --home-dir "$HOME/.workspace-dev" --no-seed`. On Apple Silicon, `node scripts/build-desktop-artifact.ts --platform mac --target dir --arch arm64 --build-version 0.1.16 --output-dir release` builds the standalone app in `release/mac-arm64/Workspace.app`. See [development setup](docs/operations/00_development.md) for build prerequisites and focused checks. The packaged app uses `~/.workspace/` for local data.
+Use the Node and pnpm versions pinned in `package.json` and the upstream Vite+ toolchain. Install the locked dependencies with `vp i`. For a separate development profile, use `WORKSPACE_HOME="$HOME/.workspace-dev" vp run dev:desktop --home-dir "$HOME/.workspace-dev" --no-seed`. On Apple Silicon, `node scripts/build-desktop-artifact.ts --platform mac --target dir --arch arm64 --build-version 0.1.17 --output-dir release` builds the standalone app in `release/mac-arm64/Workspace.app`. See [development setup](docs/operations/00_development.md) for build prerequisites and focused checks. The packaged app uses `~/.workspace/` for local data.
 
 The source retains the upstream [MIT license](LICENSE) and [third-party notices](third-party-licenses). Workspace is an independent fork.

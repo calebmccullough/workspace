@@ -1,0 +1,75 @@
+.workspace-draft-prose {
+  min-height: 55vh;
+  outline: none;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-family: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  font-size: 17px;
+  line-height: 1.65;
+}
+.workspace-draft-prose[data-empty]::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: var(--muted-foreground);
+}
+.workspace-draft-prose p {
+  margin-bottom: 0.85em;
+}
+.workspace-draft-prose h1 {
+  font-size: 1.88em;
+  line-height: 1.2;
+  font-weight: 600;
+  margin: 0.8em 0 0.45em;
+}
+.workspace-draft-prose h2 {
+  font-size: 1.35em;
+  line-height: 1.3;
+  font-weight: 600;
+  margin: 1.25em 0 0.45em;
+}
+.workspace-draft-prose :is(h3, h4, h5, h6) {
+  font-size: 1.08em;
+  font-weight: 600;
+  margin: 1em 0 0.4em;
+}
+.workspace-draft-prose blockquote {
+  border-inline-start: 3px solid var(--border);
+  padding-inline-start: 1em;
+  margin: 1em 0;
+}
+.workspace-draft-prose :is(ul, ol) {
+  padding-inline-start: 1.5em;
+  margin: 0.7em 0;
+}
+.workspace-draft-prose ul {
+  list-style: disc;
+}
+.workspace-draft-prose ol {
+  list-style: decimal;
+}
+.workspace-draft-prose li p {
+  margin: 0;
+}
+.workspace-draft-prose a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+.workspace-draft-prose :is(pre, code, [data-raw]) {
+  font: 0.85em/1.5 var(--font-mono);
+}
+.workspace-draft-prose pre {
+  white-space: pre-wrap;
+}
+.workspace-draft-prose [data-raw] {
+  color: var(--muted-foreground);
+}
+.workspace-draft-prose :is(td, th) {
+  border: 1px solid var(--border);
+  padding: 0.25em 0.6em;
+}
+.workspace-draft-prose > :first-child {
+  margin-top: 0;
+}

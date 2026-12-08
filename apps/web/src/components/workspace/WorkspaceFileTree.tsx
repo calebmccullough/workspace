@@ -3,6 +3,7 @@ import { T, useGT, useMessages } from "gt-react";
 import {
   ChevronDown,
   ChevronRight,
+  Feather,
   File,
   FileImage,
   FileSpreadsheet,
@@ -15,6 +16,7 @@ import { useState, type ReactNode } from "react";
 import { useProjectEntriesQuery } from "~/components/files/projectFilesQueryState";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { Button } from "~/components/ui/button";
+import { isWorkspaceDraft, workspaceDocumentTitle } from "./workspaceDraftIdentity";
 import { cn } from "~/lib/utils";
 
 interface TreeProps {
@@ -54,8 +56,8 @@ function Entries(props: TreeProps & { entries: ReadonlyArray<ProjectEntry>; trun
   const target = props.revealDirectory ?? props.selected;
   const names = new Set<string>();
   const duplicates = new Set<string>();
-  for (const { path } of props.entries) {
-    const name = filename(path);
+  for (const { path, kind } of props.entries) {
+    const name = kind === "directory" ? filename(path) : workspaceDocumentTitle(path);
     if (names.has(name)) duplicates.add(name);
     names.add(name);
   }
@@ -63,23 +65,25 @@ function Entries(props: TreeProps & { entries: ReadonlyArray<ProjectEntry>; trun
     <ul className="min-w-0 space-y-0.5">
       {props.entries.map((entry) => {
         const { path } = entry;
-        const name = filename(path);
         const folder = entry.kind === "directory";
+        const draft = !folder && isWorkspaceDraft(path);
+        const name = folder ? filename(path) : workspaceDocumentTitle(path);
+        const label = draft ? path.slice(0, path.lastIndexOf("/") + 1) + name : path;
         const reveal = !!target && (target === path || target.startsWith(path + "/"));
         const toggle = toggles[path];
         const open = reveal ? (toggle?.target === target ? toggle.open : true) : !!toggle?.open;
         const active = folder ? props.revealDirectory === path : props.selected === path;
-        const Icon = folder ? Folder : fileIcon(name);
+        const Icon = folder ? Folder : draft ? Feather : fileIcon(name);
         return (
           <li key={path}>
             <SharedTooltipTrigger
-              label={path}
+              label={label}
               variant="path"
               render={
                 <button
                   type="button"
                   ref={active ? revealRow : undefined}
-                  aria-label={path}
+                  aria-label={label}
                   aria-expanded={folder ? open : undefined}
                   aria-current={active ? "page" : undefined}
                   className={cn(
@@ -107,7 +111,7 @@ function Entries(props: TreeProps & { entries: ReadonlyArray<ProjectEntry>; trun
               <span className="min-w-0">
                 <span className="block truncate">{name}</span>
                 {duplicates.has(name) && (
-                  <span className="block truncate text-xs text-muted-foreground">{path}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{label}</span>
                 )}
               </span>
             </SharedTooltipTrigger>
@@ -167,9 +171,9 @@ export function WorkspaceFileBucket(
     rootTruncated: boolean;
     canWrite: boolean;
     busy: boolean;
-    importLabel: string;
-    onImport: () => void;
-    onNewDraft: () => void;
+    importLabel?: string;
+    onImport?: () => void;
+    onNewDraft?: () => void;
     children?: ReactNode;
   },
 ) {
@@ -206,7 +210,7 @@ export function WorkspaceFileBucket(
           </span>
         )}
         <div className="grow" />
-        {props.canWrite && props.bucket === "docs" && (
+        {props.canWrite && props.bucket === "docs" && props.onNewDraft && (
           <Button
             size="icon-xs"
             variant="ghost"
@@ -217,7 +221,7 @@ export function WorkspaceFileBucket(
             <Plus />
           </Button>
         )}
-        {props.canWrite && (
+        {props.canWrite && props.onImport && props.importLabel && (
           <Button
             size="icon-xs"
             variant="ghost"

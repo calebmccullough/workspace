@@ -6,6 +6,8 @@ To free a default shortcut, choose **Unassign** from its row menu (**Reset to de
 
 > Note: `mod` means `Cmd` on macOS and `Ctrl` on Windows and Linux.
 
+Press `mod+Alt+P` to search commands, projects, and threads. In a Workspace draft, `mod+K` adds or edits a link.
+
 ## Common composer shortcuts
 
 | Action                      | Default         | Notes                                                                                                                                    |

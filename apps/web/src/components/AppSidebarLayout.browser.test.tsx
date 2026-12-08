@@ -18,11 +18,12 @@ vi.mock(import("../state/server"), async (original) => {
 });
 // The thread list needs live environments; the shortcut lives in the shell around it.
 vi.mock(import("./Sidebar"), () => ({ default: (() => null) as never }));
+vi.mock(import("./workspace/WorkspaceSidebar"), () => ({ WorkspaceSidebar: () => <></> }));
 
 import { AppSidebarLayout } from "./AppSidebarLayout";
 
 describe("sidebar toggle shortcut", () => {
-  it("leaves the key to a focused terminal when its rule excludes terminalFocus", async () => {
+  it("leaves the key to focused terminals and draft writers", async () => {
     await page.viewport(1280, 800);
     using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
     await using screen = await render(
@@ -30,12 +31,23 @@ describe("sidebar toggle shortcut", () => {
         <div data-terminal-owner="drawer">
           <textarea aria-label="Terminal input" />
         </div>
+        <div
+          data-workspace-draft-editor
+          contentEditable
+          className="size-12"
+          role="textbox"
+          aria-label="Draft text"
+        />
         <button type="button">Outside</button>
       </AppSidebarLayout>,
     );
     const wrapper = screen.container.querySelector('[data-slot="sidebar-wrapper"]')!;
 
     await userEvent.click(screen.getByRole("textbox", { name: "Terminal input" }));
+    await userEvent.keyboard("{Control>}b{/Control}");
+    expect(wrapper.getAttribute("data-sidebar-state")).toBe("expanded");
+
+    await userEvent.click(screen.getByRole("textbox", { name: "Draft text" }));
     await userEvent.keyboard("{Control>}b{/Control}");
     expect(wrapper.getAttribute("data-sidebar-state")).toBe("expanded");
 
