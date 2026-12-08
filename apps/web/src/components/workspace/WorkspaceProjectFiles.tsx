@@ -92,7 +92,7 @@ export function WorkspaceProjectFiles(
   const messages = useMessages();
   const { tabs } = props;
   const { selectedPath: selected, draftPath, referencePath, openPaths } = tabs;
-  const browserOpen = props.browser?.open === true;
+  const { open: browserOpen = false, setButton, setPanel } = props.browser ?? {};
   const [browserSplit, setBrowserSplit] = useState<boolean | null>(null);
   const split = browserOpen
     ? !!draftPath && (browserSplit ?? (tabs.split || selected === draftPath))
@@ -532,7 +532,7 @@ export function WorkspaceProjectFiles(
               })}
             </div>
             <div className="flex shrink-0 items-center gap-1 border-l px-1">
-              {props.browser && <div className="flex items-center" ref={props.browser.setButton} />}
+              {setButton && <div className="flex items-center" ref={setButton} />}
               {splitToggle}
               {refreshButton}
             </div>
@@ -602,9 +602,9 @@ export function WorkspaceProjectFiles(
                   </div>
                 </div>
               ))}
-              {props.browser && (
+              {setPanel && (
                 <div
-                  ref={props.browser.setPanel}
+                  ref={setPanel}
                   role="region"
                   aria-label={gt`Browser`}
                   hidden={!browserOpen}
