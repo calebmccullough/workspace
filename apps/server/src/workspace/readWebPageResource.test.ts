@@ -1,4 +1,5 @@
 import * as NodeEvents from "node:events";
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- the HTTPS fixture supplies the Node readable returned by https.get.
 import * as NodeStream from "node:stream";
 import * as NodeZlib from "node:zlib";
 import * as Effect from "effect/Effect";
