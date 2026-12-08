@@ -72,11 +72,12 @@ export function ContextTopicMenu({
   const assign = async (value: string | null) => {
     if (busy) return;
     setBusy(true);
-    try {
-      if (await topics.assign(path, value)) setOpen(false);
-    } finally {
-      setBusy(false);
-    }
+    await topics
+      .assign(path, value)
+      .then((assigned) => {
+        if (assigned) setOpen(false);
+      })
+      .finally(() => setBusy(false));
   };
   return (
     <>

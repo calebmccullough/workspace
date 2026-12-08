@@ -43,7 +43,7 @@ export default function WorkspaceAddWebPage({
     running.current = controller;
     setBusy(true);
     setError("");
-    try {
+    const captureAndSave = async () => {
       const original = new URL(url.trim());
       const page = await captureWebPage(original.href, async (input) => {
         controller.signal.throwIfAborted();
@@ -67,13 +67,16 @@ export default function WorkspaceAddWebPage({
         if (!(issue instanceof Error) || !issue.message.includes("already exists")) throw issue;
       }
       throw new Error(gt`Too many saved copies with this title.`);
-    } catch (cause) {
-      if (!controller.signal.aborted)
-        setError(cause instanceof Error ? cause.message : gt`Could not save the web page.`);
-    } finally {
-      running.current = null;
-      if (!controller.signal.aborted) setBusy(false);
-    }
+    };
+    await captureAndSave()
+      .catch((cause: unknown) => {
+        if (!controller.signal.aborted)
+          setError(cause instanceof Error ? cause.message : gt`Could not save the web page.`);
+      })
+      .finally(() => {
+        running.current = null;
+        if (!controller.signal.aborted) setBusy(false);
+      });
   };
   const close = () => {
     running.current?.abort();
