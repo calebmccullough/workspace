@@ -1,4 +1,5 @@
 {
+  "8bf984ba8398c3a5": "Vänta tills den pågående turen är klar eller stoppa den för att göra om chatten till ett projekt.",
   "fc82cef6898e7c8e": "Ställ en fråga eller beskriv arbetet",
   "08d8e6e681c61dfe": "Tillbaka till arbetsytorna",
   "82d56ded0a136d66": "Välj arbetsyta för den här chatten",
@@ -6029,7 +6030,6 @@
   "cae675e4fe1f0bae": ["återställs om ", ["duration"]],
   "57b9b005b24f55c5": "Oformaterad text",
   "d09775b3946ffc98": "Assembly",
-  "2e90146a23faa738": "Fråga vad som helst. @ filer, $ färdigheter, / kommandon",
   "33d049d4935616a6": "Snabbmeny",
   "e692e031f82cd6d3": "Redigerare",
   "9cabf6351248fa9d": "Öppna i redigerare",
@@ -9814,8 +9814,6 @@
     " för att starta"
   ],
   "99c183d2407cd36d": "Lägg till ett projekt för att starta",
-  "90f531e74be9f1ea": ["Vad ska vi bygga i ", ["project"], "?"],
-  "e89f7d6b263386e0": "Vad ska vi bygga?",
   "2c283e575bd29741": "Media",
   "b03fcaabf3fbb5a4": "Visa skärmbild",
   "f25f86888fdd2484": "Visa tillgänglighets-JSON",

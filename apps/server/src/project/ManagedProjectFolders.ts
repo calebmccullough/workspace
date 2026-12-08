@@ -200,13 +200,19 @@ function namedProjectIconSvg(name: string): string {
   ].join("\n");
 }
 
+const workspaceFolders = ["docs", "sources", "artifacts", "inbox"] as const;
+const workspaceFolderGuide = [
+  "Workspace displays documents you are writing in `docs/`, reference material in `sources/`, and agent-created files in `artifacts/`.",
+  "Place proposed sources and follow-ups in `inbox/` for review.",
+].join("\n\n");
+
 function namedProjectReadme(name: string): string {
   return [
     `<img src="assets/icon.svg" width="64" height="64" alt="">`,
     "",
     `# ${name}`,
     "",
-    "Created in [T3 Code](https://t3.codes).",
+    workspaceFolderGuide,
     "",
   ].join("\n");
 }
@@ -395,7 +401,7 @@ const make = Effect.gen(function* () {
       path.join(root.value, [date, words, idPart].filter(Boolean).join("-"));
     yield* makeScratchFolder(root.value);
     const fullFolder = folderFor(id);
-    return yield* claimFreeFolder(
+    const claimed = yield* claimFreeFolder(
       (attempt) =>
         attempt === 1
           ? Effect.succeedSome(folderFor(id.slice(-8)))
@@ -407,6 +413,22 @@ const make = Effect.gen(function* () {
               ),
       (folder, cause) => new ScratchFolderError({ folder, cause }),
     );
+    if (Option.isSome(claimed)) {
+      const folder = claimed.value;
+      yield* Effect.gen(function* () {
+        for (const directory of workspaceFolders) {
+          yield* fileSystem.makeDirectory(path.join(folder, directory));
+        }
+        yield* fileSystem.writeFileString(
+          path.join(folder, "README.md"),
+          workspaceFolderGuide + "\n",
+        );
+      }).pipe(
+        Effect.onError(() => fileSystem.remove(folder, { recursive: true }).pipe(Effect.ignore)),
+        Effect.mapError((cause) => new ScratchFolderError({ folder, cause })),
+      );
+    }
+    return claimed;
   });
 
   const namedProjectsRoot = path.resolve(config.baseDir, "projects");
@@ -458,7 +480,7 @@ const make = Effect.gen(function* () {
       timeoutMs: 10_000,
     });
     yield* fileSystem.writeFileString(path.join(cwd, "README.md"), namedProjectReadme(name));
-    for (const directory of ["docs", "sources", "artifacts", "inbox", "assets"]) {
+    for (const directory of [...workspaceFolders, "assets"]) {
       yield* fileSystem.makeDirectory(path.join(cwd, directory));
     }
     yield* fileSystem.writeFileString(

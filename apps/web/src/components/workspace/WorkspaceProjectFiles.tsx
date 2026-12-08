@@ -178,9 +178,8 @@ export function WorkspaceProjectFiles(
       setNewDraft(false);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : gt`Could not create the draft.`);
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
 
   const importFile = async (file: globalThis.File, bucket: Bucket) => {
@@ -196,9 +195,8 @@ export function WorkspaceProjectFiles(
       await create(bucket, file.name, data.slice(data.indexOf(",") + 1), true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : gt`Could not import the file.`);
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
   const moveSelected = async (destination: Bucket) => {
     if (!selected || busy || !canWrite) return;

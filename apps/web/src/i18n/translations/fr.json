@@ -1,4 +1,5 @@
 {
+  "8bf984ba8398c3a5": "Pour transformer cette discussion en projet, attendez la fin du tour en cours ou arrêtez-le.",
   "fc82cef6898e7c8e": "Posez une question ou décrivez le travail à réaliser",
   "08d8e6e681c61dfe": "Revenir aux espaces de travail",
   "82d56ded0a136d66": "Choisir l’espace de travail de cette discussion",
@@ -6095,7 +6096,6 @@
   "cae675e4fe1f0bae": ["réinitialisation dans ", ["duration"]],
   "57b9b005b24f55c5": "Texte brut",
   "d09775b3946ffc98": "Assembleur",
-  "2e90146a23faa738": "Demandez ce que vous voulez. @ fichiers, $ skills, / commandes",
   "33d049d4935616a6": "Menu contextuel",
   "e692e031f82cd6d3": "Éditeur",
   "9cabf6351248fa9d": "Ouvrir dans l’éditeur",
@@ -9928,8 +9928,6 @@
     " pour commencer"
   ],
   "99c183d2407cd36d": "Ajoutez un projet pour commencer",
-  "90f531e74be9f1ea": ["Que devons-nous construire dans ", ["project"], " ?"],
-  "e89f7d6b263386e0": "Que construit-on ?",
   "2c283e575bd29741": "Médias",
   "b03fcaabf3fbb5a4": "Afficher la capture d’écran",
   "f25f86888fdd2484": "Afficher le JSON d’accessibilité",

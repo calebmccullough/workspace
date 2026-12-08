@@ -1,4 +1,6 @@
 import { T, useGT } from "gt-react";
+import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import {
   scopedProjectKey,
   scopeProjectRef,
@@ -55,6 +57,13 @@ export function WorkspaceThreadFrame({
   const visible = useVisibleThreadShells();
   const threads = project ? visibleProjectThreads(project, visible) : [];
   const active = threads.find((t) => t.id === threadId);
+  const promotionPending =
+    !!active &&
+    (!threadRuntimeCanArchive(active.runtime) ||
+      (active.latestRun != null && active.latestRun.completedAt === null) ||
+      active.hasPendingApprovals ||
+      active.hasPendingUserInput);
+  const promotionHint = gt`Finish or stop the current turn to promote this chat.`;
   const area = project ? (settings?.workspaceProjectAreas[project.id] ?? PERSONAL) : PERSONAL;
   const info = workspaceAreas(settings)[area] ?? { name: gt`My workspace`, journalism: false };
   const knownMain = project ? settings?.workspaceMainThreads[project.id] : null;
@@ -112,20 +121,29 @@ export function WorkspaceThreadFrame({
             </span>
           </div>
           {project.isScratch && threadId ? (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() =>
-                openWorkspaceDialog({
-                  kind: "promote",
-                  environmentId: project.environmentId,
-                  threadId,
-                  name: active?.title ?? gt`Untitled project`,
-                })
-              }
+            <SharedTooltipTrigger
+              render={<span className="inline-flex shrink-0" />}
+              label={promotionHint}
+              side="bottom"
+              disabled={!promotionPending}
             >
-              <T>Promote to project</T>
-            </Button>
+              <Button
+                disabled={promotionPending}
+                aria-description={promotionPending ? promotionHint : undefined}
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  openWorkspaceDialog({
+                    kind: "promote",
+                    environmentId: project.environmentId,
+                    threadId,
+                    name: active?.title ?? gt`Untitled project`,
+                  })
+                }
+              >
+                <T>Promote to project</T>
+              </Button>
+            </SharedTooltipTrigger>
           ) : (
             <>
               <Button

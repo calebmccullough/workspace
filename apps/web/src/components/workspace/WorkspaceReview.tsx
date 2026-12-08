@@ -144,9 +144,8 @@ function ReviewRow({
       await onChange();
     } catch (cause) {
       setError(reportError(cause));
-    } finally {
-      setSaving(false);
     }
+    setSaving(false);
   }
   return (
     <li>
@@ -302,8 +301,11 @@ export function WorkspaceReview({ projectId }: { projectId?: string } = {}) {
     setBusy(true);
     const failures: string[] = [];
     for (const file of files) {
+      if (file.size > MAX_INTAKE_BYTES) {
+        failures.push(file.name + ": File exceeds 512 KB");
+        continue;
+      }
       try {
-        if (file.size > MAX_INTAKE_BYTES) throw new Error("File exceeds 512 KB");
         await saveReviewItem(
           await makeReviewItem(environmentId, file.name, await file.text(), file.name, projectId),
           true,

@@ -1,4 +1,5 @@
 {
+  "8bf984ba8398c3a5": "Finish or stop the current turn to promote this chat.",
   "fc82cef6898e7c8e": "Ask a question or describe the work",
   "08d8e6e681c61dfe": "Back to workspaces",
   "82d56ded0a136d66": "Choose workspace for this chat",
@@ -5956,7 +5957,6 @@
   "cae675e4fe1f0bae": ["resets in ", ["duration"]],
   "57b9b005b24f55c5": "Plain text",
   "d09775b3946ffc98": "Assembly",
-  "2e90146a23faa738": "Ask anything. @ files, $ skills, / commands",
   "33d049d4935616a6": "Context menu",
   "e692e031f82cd6d3": "Editor",
   "9cabf6351248fa9d": "Open in editor",
@@ -9703,8 +9703,6 @@
     " to start"
   ],
   "99c183d2407cd36d": "Add a project to start",
-  "90f531e74be9f1ea": ["What should we build in ", ["project"], "?"],
-  "e89f7d6b263386e0": "What should we build?",
   "2c283e575bd29741": "Media",
   "b03fcaabf3fbb5a4": "Show screenshot",
   "f25f86888fdd2484": "Show accessibility JSON",

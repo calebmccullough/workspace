@@ -136,9 +136,8 @@ function WorkspaceDialog({ request }: { request: Request }) {
       if (await apply()) close();
     } catch (e) {
       setFailure(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
   return (
     <Dialog
